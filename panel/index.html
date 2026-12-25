@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src https://hifnsltwjocqhsvteugu.supabase.co; base-uri 'none'; form-action 'none'">
+<title>JAB · Gestión del taller</title>
+<link rel="icon" href="../assets/jab.svg">
+<link href="panel.css" rel="stylesheet">
+</head>
+<body>
+<section id="entry">
+ <div class="cover">
+  <img src="../assets/toro.webp" class="coverImage" alt="">
+  <div class="coverhead"><img src="../assets/jab.svg" alt="JAB"><span>Juan Alberto Benasar</span></div>
+  <div class="intro"><p class="kicker">Rosario · Santa Fe</p><h1>Gestión del<br>taller<span>.</span></h1><p>Pedidos de impresión y servicio técnico<br>en un solo lugar.</p></div>
+ </div>
+ <div class="access">
+  <div class="gate">
+   <div class="brands"><img src="../assets/3d360.svg" alt="3D360"><img src="tecnologia-oficial.svg" alt="Tecnología 360 · Soluciones que conectan"></div>
+   <h2 id="welcome">Ingresar al panel</h2>
+   <p class="muted" id="hint">Usá tu cuenta de administrador del taller.</p>
+   <form id="login">
+    <label>Correo electrónico<input type="email" name="email" id="mail" placeholder="tu@correo.com" autocomplete="username" required maxlength="254"></label>
+    <label>Contraseña<span class="pass"><input type="password" id="pass" placeholder="Tu contraseña" autocomplete="current-password" required maxlength="256"><button id="reveal" type="button" aria-label="Mostrar contraseña" data-icon="eye"></button></span></label>
+    <div class="error" id="loginMsg" role="alert" hidden></div>
+    <button class="primary full" id="enter" type="submit">Ingresar</button>
+   </form>
+   <div class="accessLinks"><button class="link" id="activate" type="button">Configurar el primer acceso</button><button class="link" id="recover" type="button">Olvidé mi contraseña</button></div>
+   <div class="divider"><span>o</span></div>
+   <button class="border full" id="try"><i data-icon="layout"></i>Explorar con datos de ejemplo</button>
+   <p class="small center">La demostración no modifica los datos del taller.</p>
+  </div>
+ </div>
+</section>
+<div id="desk" hidden>
+ <div class="shade" hidden></div>
+ <aside>
+  <div class="identity"><img src="../assets/jab.svg" alt="JAB"><span>Panel del taller</span><button id="hideNav" aria-label="Cerrar menú" data-icon="x"></button></div>
+  <nav aria-label="Secciones del taller">
+   <p class="kicker">Gestión</p>
+   <button data-section="all"><i data-icon="inbox"></i>Solicitudes <b id="activeNum"></b></button>
+   <button data-section="agenda"><i data-icon="calendar"></i>Agenda</button>
+   <button data-section="clients"><i data-icon="users"></i>Clientes</button>
+   <p class="kicker">Emprendimientos</p>
+   <button data-section="p"><i data-icon="cube" class="aqua"></i>3D360</button>
+   <button data-section="t"><i data-icon="chip" class="blue"></i>Tecnología 360</button>
+  </nav>
+  <div class="asideFoot"><button id="changePassword" type="button" hidden><i data-icon="lock"></i><span>Cambiar contraseña</span></button><button id="exit"><i data-icon="exit"></i><span>Cerrar sesión</span></button><div class="who"><b>JB</b><div>Juan Benasar<small>Administrador</small></div></div></div>
+ </aside>
+ <main>
+  <div class="top"><div class="row"><button id="menu" data-icon="menu" aria-label="Abrir menú"></button><span id="today"></span></div>
+  <div class="row"><span class="sample" id="mode"></span><button id="refresh" class="square" aria-label="Actualizar solicitudes" title="Actualizar" data-icon="refresh"></button></div></div>
+  <div class="workspace">
+   <div class="heading"><div><h1 id="sectionTitle">Solicitudes</h1><p class="muted" id="subtitle"></p></div>
+   <button class="primary" id="new"><i data-icon="plus"></i>Nueva solicitud</button></div>
+   <div class="error" id="loadMsg" role="alert" hidden></div>
+   <section id="stats" aria-label="Filtrar por avance"></section>
+   <div class="tableWrap">
+    <div class="tools"><label class="finder"><i data-icon="search"></i><input id="find" type="search" placeholder="Buscar cliente, teléfono o código" aria-label="Buscar"></label>
+    <select id="status" aria-label="Estado"></select>
+    <select id="sort" aria-label="Ordenar"><option value="last">Más recientes</option><option value="first">Más antiguas</option><option value="due">Fecha prevista</option><option value="name">Nombre del cliente</option></select>
+    <button id="export" title="Exportar selección a CSV" aria-label="Exportar selección a CSV" class="border"><i data-icon="download"></i><span>Exportar</span></button></div>
+    <div id="results"></div>
+    <div class="pagination"><span id="range"></span><div class="row"><button id="prev" class="border">Anterior</button><button class="border" id="next">Siguiente</button></div></div>
+   </div>
+  </div>
+ </main>
+</div>
+<dialog id="detail" aria-labelledby="detailTitle"></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="panel.js"></script>
+</body></html>
