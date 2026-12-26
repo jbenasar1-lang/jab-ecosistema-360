@@ -65,7 +65,7 @@ body:not(.jab) h1{font-size:clamp(3.8rem,5.7vw,7rem)}
 .filters button{padding:10px 19px;border:1px solid var(--line);border-radius:24px;font-size:.94rem}.filters button[aria-pressed=true]{background:var(--ink);color:white}
 .cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}
 .product{text-align:left;display:flex;flex-direction:column;align-items:start}
-.product figure{margin:0;border-radius:16px;overflow:hidden;width:100%;background:#eee;aspect-ratio:1}.product img{transition:transform .5s;width:100%}.product:hover img{transform:scale(1.05)}
+.product figure{margin:0;border-radius:16px;overflow:hidden;width:100%;background:#eee;aspect-ratio:1}.product img{transition:transform .5s;width:100%;height:auto;aspect-ratio:1;object-fit:cover}.product:hover img{transform:scale(1.05)}
 h3{font-size:1.4rem;letter-spacing:-.045em;line-height:1.14}.product h3{margin:20px 0 8px}
 .product p{font-size:1rem;margin-bottom:16px}.product span{margin-top:auto;color:#006e65;font-size:.96rem;font-weight:600}.product:hover span{text-decoration:underline}
 .content .note,.inside .note{font-size:.91rem}.content .note{margin-top:36px}
