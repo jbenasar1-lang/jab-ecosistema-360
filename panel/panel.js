@@ -110,7 +110,9 @@ $('#activate').onclick=()=>{
  openDialog('Primer acceso','<p>La cuenta del taller se gestiona en Supabase Auth. Es independiente de la contraseña de tu cuenta de Supabase.</p><p>Desde el proyecto <b>tecnologia360</b>, abrí <b>Authentication › Users › Add user › Create new user</b>. Ingresá tu correo autorizado y elegí una contraseña exclusiva.</p><p>Si sos el titular y el correo es tuyo, confirmalo en ese panel. Después volvé acá para ingresar. Solo se acepta la cuenta autorizada en la base.</p><a class="primary" target="_blank" rel="noopener noreferrer" href="https://supabase.com/dashboard/project/hifnsltwjocqhsvteugu/auth/users">Abrir usuarios de Supabase</a><p class="small">Si ya tenés cuenta, no crees otra. Elegí Olvidé mi contraseña para usar el enlace de restablecimiento.</p>')
 };
 const loopbackOrigins=new Set(['http://localhost:3000','http://127.0.0.1:3000','http://[::1]:3000']);
-const isJwt=t=>typeof t==='string'&&t.length<=8192&&/^[-_A-Za-z0-9]+\.[-_A-Za-z0-9]+\.[-_A-Za-z0-9]+$/.test(t);
+const deployedPanelURL='https://jab-ecosistema-360.pages.dev/panel/';
+ const isRecoveryURL=url=>loopbackOrigins.has(url.origin)||(url.origin==='https://jab-ecosistema-360.pages.dev'&&['/panel','/panel/','/panel/index.html'].includes(url.pathname));
+ const isJwt=t=>typeof t==='string'&&t.length<=8192&&/^[-_A-Za-z0-9]+\.[-_A-Za-z0-9]+\.[-_A-Za-z0-9]+$/.test(t);
 function recoveryCredential(raw){
  let url;
  try{
@@ -118,7 +120,7 @@ function recoveryCredential(raw){
   url=new URL(clean.startsWith('#')?'http://localhost:3000/'+clean:clean);
   if(url.username||url.password)throw Error();
  }catch{throw {code:'recovery_link'}}
- if(loopbackOrigins.has(url.origin)){
+ if(isRecoveryURL(url)){
   const values=new URLSearchParams(url.hash.slice(1));
   if(values.has('error_code')||values.has('error')||url.searchParams.has('error_code')||url.searchParams.has('error'))throw {code:'otp_expired'};
   const token=values.get('access_token');
@@ -132,7 +134,7 @@ function recoveryCredential(raw){
  throw {code:'recovery_link'};
 }
 function recoveryError(e){
- if(e.code==='recovery_link')return 'El enlace no está completo o pertenece a otro sitio. Copiá el enlace original del botón del correo (clic derecho > Copiar dirección del enlace), sin abrirlo. También podés abrir el panel en localhost y hacer clic en el correo directamente.';
+ if(e.code==='recovery_link')return 'El enlace no está completo o pertenece a otro sitio. Copiá el enlace original del botón del correo (clic derecho > Copiar dirección del enlace), sin abrirlo. También podés abrir el panel publicado y hacer clic en el correo directamente.';
  if(e.code==='recovery_pkce')return 'El correo contiene un código de otro método de acceso. Solicitá el restablecimiento desde Usuarios de Supabase.';
  if(e.code==='denied')return 'Este enlace no pertenece al administrador autorizado de JAB.';
  if(e.code==='weak_password')return 'Elegí una contraseña más segura y distinta de las anteriores.';
@@ -147,7 +149,7 @@ function openRecovery(credential=null,initialError=''){
  let pending=credential;
  openDialog('Restablecer contraseña',
   (credential?'<p class="error good" id="linkState">Enlace recibido. Elegí tu nueva contraseña; Supabase verificará que la sesión pertenezca al administrador.</p>':
-  '<p>Si estás en <b>localhost:3000</b>, abrí el correo de recuperación y hacé clic en su enlace. Si estás viendo el archivo HTML, podés pegar el enlace original del correo sin abrirlo.</p>')+
+  '<p>Abrí el correo de recuperación y hacé clic en su enlace. Si estás viendo el archivo HTML, podés pegar el enlace original del correo sin abrirlo.</p><p><button type="button" class="secondary" id="requestRecovery">Solicitar correo de recuperación</button></p><p id="requestRecoveryMsg" class="small" role="status" hidden></p>')+
   '<form class="record" id="recovery" autocomplete="off">'+
   '<label id="recoveryLinkLabel"'+(credential?' hidden':'')+'>Enlace de recuperación<input type="password" id="recoveryLink" autocomplete="off" spellcheck="false" maxlength="16384" placeholder="Clic derecho en el correo > Copiar enlace"'+(credential?' disabled':' required')+'></label>'+
   '<label>Nueva contraseña<input type="password" id="newPassword" autocomplete="new-password" required minlength="12" maxlength="72" placeholder="Al menos 12 caracteres"></label>'+
@@ -156,6 +158,8 @@ function openRecovery(credential=null,initialError=''){
   '<div class="error" id="recoveryMsg" role="alert" hidden></div><button class="primary full" id="resetPassword" type="submit">Guardar nueva contraseña</button></form>'+
   '<p class="small">¿Necesitás un correo nuevo? Abrí <a target="_blank" rel="noopener noreferrer" href="https://supabase.com/dashboard/project/hifnsltwjocqhsvteugu/auth/users">Usuarios de Supabase</a>, seleccioná tu cuenta y usá Send password recovery.</p>');
  const form=$('#recovery'),link=$('#recoveryLink'),label=$('#recoveryLinkLabel'),password=$('#newPassword'),repeat=$('#repeatPassword');
+ const ask=$('#requestRecovery');
+ if(ask)ask.onclick=async()=>{const email=$('#mail').value.trim();const output=$('#requestRecoveryMsg');output.hidden=false;if(!email||!/^\S+@\S+\.\S+$/.test(email)){output.textContent='Cerrá esta ventana, ingresá tu correo en el campo de acceso y volvé a abrir Olvidé mi contraseña.';return;}ask.disabled=true;output.textContent='Solicitando correo…';try{await request('/auth/v1/recover?redirect_to='+encodeURIComponent(deployedPanelURL),{method:'POST',body:{email}});output.textContent='Si la cuenta está registrada, recibirás un correo de recuperación. Revisá tu bandeja de entrada y spam.';}catch(e){output.textContent=explain(e);}finally{ask.disabled=false;}};
  const hideLink=()=>{link.value='';link.disabled=true;link.required=false;label.hidden=true};
  const showLink=()=>{link.value='';link.disabled=false;link.required=true;label.hidden=false;$('#linkState')?.remove()};
  if(initialError)notice('#recoveryMsg',initialError);
@@ -195,7 +199,7 @@ function openRecovery(credential=null,initialError=''){
 }
 $('#recover').onclick=()=>openRecovery();
 function handleRecoveryCallback(){
- if(!loopbackOrigins.has(location.origin))return;
+ if(!isRecoveryURL(new URL(location.href)))return;
  if(!location.hash&&!location.search)return;
  // Read and remove the recovery fragment before making any requests.
  let credential=null,error='';
