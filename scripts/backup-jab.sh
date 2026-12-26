@@ -17,7 +17,7 @@ stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 final="jab360-${stamp}.dump"
 tmp="$(mktemp .jab360.XXXXXXXX)"
 trap 'rm -f -- "$tmp"' EXIT
-pg_dump --no-password --format=custom --no-owner --no-privileges \
+pg_dump --no-password --format=custom --no-owner --no-privileges --enable-row-security \
   --table=public.jab_pedidos --table=public.jab_consultas --table=public.jab_catalogo \
   --file="$tmp"
 [[ -s "$tmp" ]]
