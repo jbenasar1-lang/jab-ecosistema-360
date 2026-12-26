@@ -7,6 +7,5 @@ for(const f of readdirSync('assets')) {if(f.endsWith('.webp.b64')){const bytes=B
 writeFileSync(join(dist,'_headers'),'/panel/*\n  X-Robots-Tag: noindex, nofollow\n  Cache-Control: no-store\n/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n');
 console.log('JAB ready for deployment');
 
-// SEO: indexar exclusivamente las tres páginas públicas; el panel conserva noindex.
-writeFileSync(join(dist,'sitemap.xml'),"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n  <url><loc>https://jab-ecosistema-360.pages.dev/</loc></url>\n  <url><loc>https://jab-ecosistema-360.pages.dev/3d360/</loc></url>\n  <url><loc>https://jab-ecosistema-360.pages.dev/tecnologia360/</loc></url>\n</urlset>\n");
-writeFileSync(join(dist,'robots.txt'),"User-agent: *\nAllow: /\nSitemap: https://jab-ecosistema-360.pages.dev/sitemap.xml\n");
+// SEO: publicar los archivos del repositorio sin sobrescribir sus URLs canónicas.
+for (const f of ['sitemap.xml', 'robots.txt']) cpSync(f, join(dist, f));
