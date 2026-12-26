@@ -9,7 +9,7 @@
 <title>JAB · Gestión del taller</title>
 <link rel="icon" href="../assets/jab.svg">
 <link href="panel.css" rel="stylesheet">
-</head>
+<style>@media print{body.printing-quote>*:not(#detail){display:none!important}body.printing-quote #detail{position:static!important;display:block!important;max-width:none!important;width:auto!important;max-height:none!important;overflow:visible!important;border:0!important;box-shadow:none!important;margin:0!important;padding:0!important}body.printing-quote #detail .dialogTop,body.printing-quote #quotePrint{display:none!important}body.printing-quote #detail::backdrop{display:none!important}body.printing-quote .quote-paper{color:#111;background:white;padding:20px}}</style></head>
 <body>
 <section id="entry">
  <div class="cover">
@@ -47,6 +47,9 @@
    <p class="kicker">Emprendimientos</p>
    <button data-section="p"><i data-icon="cube" class="aqua"></i>3D360</button>
    <button data-section="t"><i data-icon="chip" class="blue"></i>Tecnología 360</button>
+   <button id="catalogManage">Catálogo 3D360</button>
+   <button id="costTool">Calculadora 3D</button>
+   <button id="backupAll">Respaldo privado</button>
   </nav>
   <div class="asideFoot"><button id="changePassword" type="button" hidden><i data-icon="lock"></i><span>Cambiar contraseña</span></button><button id="exit"><i data-icon="exit"></i><span>Cerrar sesión</span></button><div class="who"><b>JB</b><div>Juan Benasar<small>Administrador</small></div></div></div>
  </aside>

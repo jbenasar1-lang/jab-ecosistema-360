@@ -163,6 +163,7 @@ function openRecovery(credential=null,initialError=''){
  const hideLink=()=>{link.value='';link.disabled=true;link.required=false;label.hidden=true};
  const showLink=()=>{link.value='';link.disabled=false;link.required=true;label.hidden=false;$('#linkState')?.remove()};
  if(initialError)notice('#recoveryMsg',initialError);
+ if(original&&original.presupuesto_ars!=null){const b=document.createElement('button');b.type='button';b.className='border';b.textContent='Presupuesto PDF';b.onclick=()=>{if(!editing||confirm('¿Descartar los cambios sin guardar?'))quotePrint(original)};$('#copy').parentElement.append(b)}
  form.onsubmit=async e=>{
   e.preventDefault();if(saving)return;notice('#recoveryMsg','');
   if(password.value!==repeat.value){notice('#recoveryMsg','Las contraseñas no coinciden.');return}
@@ -390,5 +391,45 @@ $('#export').onclick=()=>{
  const csv=[head,...data].map(row=>row.map(csvCell).join(';')).join('\r\n');
  const link=document.createElement('a');link.href=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8;'}));link.download='JAB_'+(demo?'DEMO_':'')+(clients?'Clientes':'Solicitudes')+'_'+dayKey()+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000)
 };
+
+
+const catalogFields='id,nombre,descripcion,categoria,imagen,precio_ars,activo';
+async function catalogManage(){
+ if(demo){openDialog('Catálogo 3D360','<p>El catálogo real se administra iniciando sesión. En la demostración no se modifica información.</p>');return}
+ try{
+  const items=await api('jab_catalogo?select='+catalogFields+'&order=id.asc&limit=1000');
+  openDialog('Catálogo 3D360','<button class="primary" id="catalogNew">Agregar producto</button><p class="small">Editá textos, precio base y visibilidad. Los precios son opcionales.</p>'+items.map((v,i)=>'<button class="ticket" data-catalog-row="'+i+'"><strong>'+esc(v.nombre)+'</strong><p>'+esc(v.categoria)+' · '+esc(money(v.precio_ars))+' · '+(v.activo?'Publicado':'Oculto')+'</p></button>').join(''));
+  $('#catalogNew').onclick=()=>catalogEdit();dlg.querySelectorAll('[data-catalog-row]').forEach(b=>b.onclick=()=>catalogEdit(items[+b.dataset.catalogRow]));
+ }catch{openDialog('Catálogo 3D360','<p>No pudimos cargar el catálogo. Reintentá.</p>')}
+}
+function catalogEdit(v){
+ const r=v||{nombre:'',descripcion:'',categoria:'Personalizado',imagen:null,precio_ars:null,activo:true};
+ openDialog(v?'Editar producto':'Nuevo producto','<form id="catalogForm" class="record"><label>Nombre<input required minlength="2" maxlength="90" name="nombre" value="'+esc(r.nombre)+'"></label><label>Descripción<textarea maxlength="350" name="descripcion">'+esc(r.descripcion)+'</textarea></label><label>Categoría<select name="categoria">'+options(['Decoración','Escritorio','Souvenirs','Personalizado'],r.categoria)+'</select></label><label>Imagen<select name="imagen"><option value="">Sin imagen</option>'+options(['florero','soporte','llavero','organizador'],r.imagen)+'</select></label><label>Precio base (ARS)<input type="number" min="0" max="9999999999.99" step=".01" name="precio" value="'+esc(r.precio_ars)+'"></label><label><input type="checkbox" name="activo" '+(r.activo?'checked':'')+'> Publicado</label><p class="small">Solo elegí una imagen existente si corresponde al producto. Ocultar conserva la ficha.</p><div class="error" id="catalogError" hidden></div><button class="primary" id="catalogSave">Guardar producto</button></form>');
+ const form=$('#catalogForm'),f=form.elements;
+ form.oninput=()=>editing=true;
+ form.onsubmit=async e=>{
+  e.preventDefault();if(saving||demo||!session)return;
+  const doc={nombre:f.nombre.value.trim(),descripcion:f.descripcion.value.trim(),categoria:f.categoria.value,imagen:f.imagen.value||null,precio_ars:f.precio.value===''?null:Number(f.precio.value),activo:f.activo.checked};
+  saving=true;$('#catalogSave').disabled=true;
+  try{const result=await api('jab_catalogo'+(v?'?id=eq.'+v.id:''),{method:v?'PATCH':'POST',body:doc,prefer:'return=representation'});if(!Array.isArray(result)||result.length!==1)throw Error();editing=false;await catalogManage()}
+  catch{notice('#catalogError','No se pudo guardar. Revisá los datos y reintentá.')}
+  finally{saving=false;if($('#catalogSave'))$('#catalogSave').disabled=false}
+ };
+}
+function quotePrint(r){
+ openDialog('Presupuesto','<section class="quote-paper"><h2>'+esc(r.area==='p'?'3D360':'Tecnología 360')+'</h2><p>Rosario, Santa Fe · Argentina</p><p>Referencia: '+esc(r.codigo)+'</p><p>Emitido: '+esc(new Date().toLocaleDateString('es-AR'))+'</p><h3>Cliente: '+esc(r.nombre)+'</h3><p style="white-space:pre-wrap">'+esc(r.detalle)+'</p><h2>Total: '+esc(money(r.presupuesto_ars))+'</h2><p>Importe sujeto a confirmación. No es factura.</p></section><button class="primary" id="quotePrint">Imprimir / Guardar PDF</button>');
+ $('#quotePrint').onclick=()=>{document.body.classList.add('printing-quote');window.print()};
+}
+window.addEventListener('afterprint',()=>document.body.classList.remove('printing-quote'));
+async function backupAll(){
+ if(demo||!session){openDialog('Copia de seguridad','<p>Ingresá con tu cuenta para exportar tus datos reales.</p>');return}
+ openDialog('Copia de seguridad','<p>Descargá un archivo JSON con solicitudes, datos de clientes, notas internas y catálogo. Guardalo en un lugar privado. No es una copia automática del servidor.</p><button class="primary" id="backupDownload">Descargar respaldo privado</button><div id="backupMsg" class="error" hidden></div>');
+ $('#backupDownload').onclick=async()=>{const b=$('#backupDownload');b.disabled=true;try{const [p,t,catalogo]=await Promise.all([loadArea('p'),loadArea('t'),api('jab_catalogo?select='+catalogFields+'&order=id.asc&limit=1000')]);const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,fecha:new Date().toISOString(),pedidos:p,consultas:t,catalogo},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='JAB-respaldo-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);notice('#backupMsg','Archivo generado.',true)}catch{notice('#backupMsg','No se pudo completar la descarga.')}finally{b.disabled=false}};
+}
+function costTool(){
+ openDialog('Calculadora 3D360','<form id="costForm" class="record"><label>Gramos totales de filamento<input type="number" min="0" step=".01" name="g" required></label><label>Precio por kg (ARS)<input type="number" min="0" step=".01" name="kg" required></label><label>Horas de impresión (totales)<input type="number" min="0" step=".01" name="h" required></label><label>Costo por hora (máquina y energía)<input type="number" min="0" step=".01" name="hr" required></label><label>Mano de obra, empaque y otros costos (total)<input type="number" min="0" step=".01" name="other" value="0" required></label><label>Unidades<input type="number" min="1" step="1" name="qty" value="1" required></label><label>Margen bruto deseado (%)<input type="number" min="0" max="95" step=".1" name="margin" value="30" required></label><button class="primary">Calcular</button><div id="costResult" aria-live="polite"></div></form>');
+ $('#costForm').onsubmit=e=>{e.preventDefault();const f=e.target.elements;const cost=+f.g.value/1000*+f.kg.value + +f.h.value*+f.hr.value + +f.other.value;const total=cost/(1-+f.margin.value/100);$('#costResult').innerHTML='<p>Costo total: '+esc(money(cost))+'</p><p>Venta sugerida total: <strong>'+esc(money(total))+'</strong></p><p>Precio por unidad: '+esc(money(total/+f.qty.value))+'</p><p class="small">No incluye comisiones o impuestos salvo que los hayas sumado a los costos.</p>'};
+}
+$('#catalogManage').onclick=catalogManage;$('#backupAll').onclick=backupAll;$('#costTool').onclick=costTool;
 
 handleRecoveryCallback();

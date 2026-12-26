@@ -128,7 +128,7 @@ function contact(){
  const hello=brand==='jab'?'Hola Juan, quería hacerte una consulta.':brand==='print'?'Hola Juan, quisiera consultar por una impresión en 3D.':'Hola Juan, quisiera consultar por un servicio técnico.';
  show('Hablemos','<div class="stack"><p>Juan Alberto Benasar<br>Rosario, Santa Fe<br><strong>+54 9 341 382 8196</strong></p><a class="btn solid" target="_blank" rel="noopener noreferrer" href="'+link(hello)+'">'+icon('wa')+'Escribir por WhatsApp</a><a class="btn '+(brand==='print'?'':'outline')+'" href="tel:+5493413828196">Llamar por teléfono</a></div>')
 }
-const products=[
+let products=[
  ['Florero Espiral','florero','Decoración','Relieve helicoidal para flores secas.'],
  ['Soporte de celular','soporte','Escritorio','Para apoyar el teléfono y pasar el cable de carga.'],
  ['Llavero Flor','llavero','Souvenirs','Para regalar en eventos o armar un pedido por cantidad.'],
@@ -137,22 +137,35 @@ const products=[
 ];
 const colors={'Aqua':'#00afa8','Blanco':'#fff','Negro':'#1b1d20','Rosa':'#ee8eac','Amarillo':'#ffce27','Naranja':'#eb6927','Violeta':'#9a7fc5','Verde':'#78ac89'};
 let order=[];
-try{const old=JSON.parse(localStorage.getItem('jab.cart.v1'));if(Array.isArray(old))order=old.filter(p=>p&&Number.isInteger(p.id)&&products[p.id]&&Number.isInteger(p.qty)&&p.qty>0&&p.qty<=999&&Object.hasOwn(colors,p.color)&&typeof p.detail==='string')}catch{}
+try{const old=JSON.parse(localStorage.getItem('jab.cart.v1'));if(Array.isArray(old))order=old.filter(p=>p&&Number.isInteger(p.id)&&p.id>=0&&p.id<=9999&&Number.isInteger(p.qty)&&p.qty>0&&p.qty<=999&&Object.hasOwn(colors,p.color)&&typeof p.detail==='string')}catch{}
 function sync(){try{localStorage.setItem('jab.cart.v1',JSON.stringify(order))}catch{}$$('[data-count]').forEach(n=>n.textContent=order.reduce((sum,p)=>sum+p.qty,0))}
+let selectedCategory='Todos';
+const catalogPrice=v=>new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS',maximumFractionDigits:2}).format(v);
 function listing(cat){
- $('.filters').innerHTML=['Todos','Decoración','Escritorio','Souvenirs'].map(c=>'<button aria-pressed="'+(cat===c)+'" data-cat="'+c+'">'+c+'</button>').join('');
- $('.cards').innerHTML=products.map(([name,img,group,desc],id)=>!img||cat!=='Todos'&&cat!==group?'':'<button class="product" data-product="'+id+'"><figure><img src="../assets/'+img+'.webp" alt=""></figure><h3>'+name+'</h3><p>'+desc+'</p><span>Personalizar</span></button>').join('');
+ selectedCategory=cat;
+ $('.filters').innerHTML=['Todos','Decoración','Escritorio','Souvenirs','Personalizado'].map(c=>'<button aria-pressed="'+(cat===c)+'" data-cat="'+c+'">'+c+'</button>').join('');
+ $('.cards').innerHTML=products.map(([name,img,group,desc,price],id)=>id===4||cat!=='Todos'&&cat!==group?'':'<button class="product" data-product="'+id+'"><figure>'+(img?'<img src="../assets/'+img+'.webp" alt="">':'<span>3D360 · A pedido</span>')+'</figure><h3>'+safe(name)+'</h3><p>'+safe(desc)+'</p>'+(price==null?'':'<p>Desde '+safe(catalogPrice(price))+'</p>')+'<span>Personalizar</span></button>').join('')||'<p>No hay productos publicados en esta categoría.</p>';
+}
+async function refreshCatalog(){
+ try{
+  const response=await fetch(intakeUrl+'jab_catalogo?select=id,nombre,imagen,categoria,descripcion,precio_ars&activo=eq.true&order=id.asc',{credentials:'omit',headers:{apikey:publicKey},signal:AbortSignal.timeout(8000)});
+  if(!response.ok)throw Error();
+  const rows=await response.json();if(!Array.isArray(rows))throw Error();
+  const next=[];next[4]=products[4];
+  for(const r of rows){if(Number.isInteger(r.id)&&r.id>=0&&r.id<=9999&&r.id!==4)next[r.id]=[r.nombre,['florero','soporte','llavero','organizador'].includes(r.imagen)?r.imagen:null,r.categoria,r.descripcion,r.precio_ars];}
+  products=next;listing(selectedCategory);sync();
+ }catch{const n=document.createElement('p');n.className='note';n.textContent='No pudimos actualizar el catálogo. Confirmá disponibilidad y precio por WhatsApp.';$('.cards').before(n)}
 }
 function configure(id,index=-1){
- const product=products[id],data=order[index]||{qty:1,detail:'',color:['Aqua','Verde','Amarillo','Naranja','Aqua'][id]};
- show(product[0],'<form id="configure">'+(product[1]?'<img class="preview" src="../assets/'+product[1]+'.webp" alt="Modelo ilustrativo">':'')+
+ const product=products[id];if(!product){show('Consultar disponibilidad','<p>Esta pieza ya no figura en el catálogo. Podés quitarla del pedido o consultar por WhatsApp.</p><button class="btn" data-action="cart">Volver al pedido</button>');return}const data=order[index]||{qty:1,detail:'',color:['Aqua','Verde','Amarillo','Naranja','Aqua'][id]||'Aqua'};
+ show(product[0],'<form id="configure">'+(product[4]==null?'':'<p class="note">Precio base: '+safe(catalogPrice(product[4]))+' por unidad. Se confirma según la personalización.</p>')+(product[1]?'<img class="preview" src="../assets/'+product[1]+'.webp" alt="Modelo ilustrativo">':'')+
  '<fieldset><legend>Color preferido · <span id="chosen">'+data.color+'</span></legend><div class="choice">'+Object.entries(colors).map(([name,col])=>'<label title="'+name+'" class="swatch"><input type="radio" name="color" aria-label="'+name+'" value="'+name+'" '+(name===data.color?'checked':'')+'><span style="--c:'+col+'"></span></label>').join('')+'</div></fieldset>'+
  '<label>Cantidad<input name="qty" type="number" required min="1" max="999" step="1" value="'+data.qty+'"></label><label>'+(id===4?'Describí la pieza y sus medidas':'Personalización (opcional)')+'<textarea name="detail" maxlength="300" '+(id===4?'required':'')+' placeholder="Nombre, medidas, fecha de entrega…">'+safe(data.detail)+'</textarea></label><button class="btn solid">'+(index>=0?'Guardar cambios':'Agregar a mi pedido')+'</button></form>');
  const f=$('#configure');f.onchange=()=>{$('#chosen').textContent=f.color.value};f.detail.oninput=()=>f.detail.setCustomValidity('');
  f.onsubmit=e=>{e.preventDefault();if(id===4&&!f.detail.value.trim()){f.detail.setCustomValidity('Describí tu idea.');f.reportValidity();return}
  const p={id,qty:Number(f.qty.value),detail:f.detail.value.trim(),color:f.color.value};if(index<0)order.push(p);else order[index]=p;sync();cart()};
 }
-function lineText(p){return p.qty+' × '+products[p.id][0]+' · '+p.color+(p.detail?' — '+p.detail:'')}
+function lineText(p){return p.qty+' × '+(products[p.id]?.[0]||'Producto #'+p.id+' (consultar disponibilidad)')+' · '+p.color+(p.detail?' — '+p.detail:'')}
 function cart(){
  show('Mi pedido','<div class="stack">'+(!order.length?'<p>Todavía no agregaste piezas.</p>':'<div>'+order.map((p,i)=>'<div class="line"><div>'+safe(lineText(p))+'<small><button data-edit="'+i+'">Editar</button> · <button data-remove="'+i+'">Quitar</button></small></div></div>').join('')+'</div><p class="note">El precio se confirma por WhatsApp. El borrador se conserva en este dispositivo.</p><button class="btn solid" data-action="quote">Revisar pedido</button>')+'<a class="btn" data-action="close" href="#catalogo">Volver al catálogo</a></div>');
 }
@@ -173,7 +186,7 @@ function follow(value=''){
  show('Consultar por WhatsApp','<form id="follow"><label>Orden o modelo de equipo<input name="ticket" required maxlength="90" pattern=".*\\S.*" value="'+safe(value)+'"></label><button class="btn solid">Revisar consulta</button></form>');
  $('#follow').onsubmit=e=>{e.preventDefault();const v=e.target.ticket.value.trim();review('Hola Juan, ¿me dirías en qué estado está la reparación? Mi referencia es '+v+'.',()=>follow(v),false)}
 }
-if(brand==='print'){listing('Todos');sync()}
+if(brand==='print'){listing('Todos');sync();refreshCatalog()}
 if(brand==='tech')$('#options').innerHTML=services.map(([symbol,name,desc],i)=>'<details name="servicios" '+(i===0?'open':'')+'><summary>'+icon(symbol)+name+'</summary><p>'+desc+'</p><button class="textLink" data-service="'+i+'">Consultar por este servicio</button></details>').join('');
 document.addEventListener('click',e=>{
  const el=e.target.closest('button,a');if(!el)return;
