@@ -91,6 +91,7 @@ function identify(message,back){
    if(abandoned)return;
    if(print){order=[];sync()}
    receipt(codigo);
+   window.dispatchEvent(new Event('jab:lead-complete'));
   }catch{fail('No pudimos confirmar la recepción. Conservá este código para verificar el estado antes de reenviar o volvé a WhatsApp. '+codigo)}
   finally{
    running=false;delete modal.dataset.sending;modal.removeEventListener('cancel',prevent);
@@ -196,3 +197,10 @@ document.addEventListener('click',e=>{
  case 'view':openModel();break;
  }
 });
+
+// Analítica opcional, únicamente en las tres páginas públicas.
+if(location.protocol==='https:'&&['jab','print','tech'].includes(brand)){
+ const analyticsScript=document.createElement('script');
+ analyticsScript.src=root+'assets/analytics.js';
+ document.head.append(analyticsScript);
+}
