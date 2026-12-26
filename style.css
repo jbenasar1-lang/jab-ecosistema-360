@@ -130,3 +130,9 @@ canvas{display:block;width:100%;aspect-ratio:1.2;touch-action:none;cursor:grab}c
 @media(max-width:1100px) and (min-width:821px){.links{gap:16px;font-size:.9rem}.bar{gap:10px}.tech .mark img{width:150px}.print .mark img{width:110px}.bar>.btn{padding-inline:12px}}
 @media(max-width:480px){#ticketCode{font-size:.83rem;padding-inline:5px}}
 @media(max-width:360px){.bar{gap:5px}.print .bar .btn{padding:0 10px;gap:6px}.print .mark img{width:100px}}
+/* Reservar la altura de la navegación antes de inicializarla; controles táctiles amplios. */
+header{min-height:85px}
+.localInfo{margin-top:16px;max-width:66ch}
+@media(max-width:1050px){header{min-height:75px}}
+@media(max-width:820px){header{min-height:70px}.menu{width:44px;height:44px}.bar>.btn{min-height:44px}.links a,.statusLink{min-height:44px}.foot a,.foot button{min-height:44px;display:inline-flex;align-items:center}}
+@media(max-width:640px){.tech .bar .btn{width:44px;min-height:44px}.close{width:44px;height:44px}.filters button{min-height:44px}}

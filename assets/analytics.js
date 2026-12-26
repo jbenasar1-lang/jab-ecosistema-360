@@ -47,14 +47,14 @@
     });
   }
   const css = document.createElement('style');
-  css.textContent = '.jab-analytics{background:#f4f7f6;color:#182426;border:1px solid #cddad7;padding:16px 20px;font:14px/1.5 system-ui,sans-serif}.jab-analytics-inner{max-width:1200px;margin:auto;display:flex;align-items:center;gap:16px;justify-content:space-between;flex-wrap:wrap}.jab-analytics-copy{flex:1 1 290px}.jab-analytics strong{display:block;font-size:15px}.jab-analytics-actions{display:flex;gap:8px;flex-wrap:wrap}.jab-analytics button,.jab-analytics-footer button{font:inherit;cursor:pointer;border-radius:8px;padding:9px 14px;border:1px solid #176862;background:white;color:#174743;font-weight:600}.jab-analytics button:hover,.jab-analytics-footer button:hover{outline:2px solid #00afa5;outline-offset:2px}.jab-analytics button:focus-visible,.jab-analytics-footer button:focus-visible{outline:3px solid #007c73;outline-offset:2px}.jab-analytics-footer{max-width:1200px;margin:auto;padding:10px 20px 24px;font:14px/1.6 system-ui,sans-serif}.jab-analytics-footer summary{cursor:pointer;font-weight:600}.jab-analytics-footer p{max-width:720px;margin:8px 0}.jab-analytics-footer a{text-decoration:underline}.jab-analytics[hidden]{display:none}';
+  css.textContent = '.jab-analytics{background:#f4f7f6;color:#182426;border:1px solid #cddad7;padding:16px 20px;position:fixed;inset:auto 0 0;z-index:7;max-height:50dvh;overflow:auto;box-shadow:0 -5px 24px #0002;font:14px/1.5 system-ui,sans-serif}.jab-analytics-inner{max-width:1200px;margin:auto;display:flex;align-items:center;gap:16px;justify-content:space-between;flex-wrap:wrap}.jab-analytics-copy{flex:1 1 290px}.jab-analytics strong{display:block;font-size:15px}.jab-analytics-actions{display:flex;gap:8px;flex-wrap:wrap}.jab-analytics button,.jab-analytics-footer button{font:inherit;cursor:pointer;border-radius:8px;padding:9px 14px;min-height:44px;border:1px solid #176862;background:white;color:#174743;font-weight:600}.jab-analytics button:hover,.jab-analytics-footer button:hover{outline:2px solid #00afa5;outline-offset:2px}.jab-analytics button:focus-visible,.jab-analytics-footer button:focus-visible{outline:3px solid #007c73;outline-offset:2px}.jab-analytics-footer{max-width:1200px;margin:auto;padding:10px 20px 24px;font:14px/1.6 system-ui,sans-serif}.jab-analytics-footer summary{cursor:pointer;font-weight:600}.jab-analytics-footer p{max-width:720px;margin:8px 0}.jab-analytics-footer a{text-decoration:underline}.jab-analytics[hidden]{display:none}';
   document.head.append(css);
 
   const banner = document.createElement('aside');
   banner.className = 'jab-analytics';
   banner.setAttribute('aria-label','Preferencias de analítica');
   banner.innerHTML = '<div class="jab-analytics-inner"><div class="jab-analytics-copy"><strong>Tu privacidad importa</strong>Podés permitir estadísticas opcionales para ayudarnos a mejorar las tres webs. Podés navegar y consultar sin aceptarlas.</div><div class="jab-analytics-actions"><button type="button" data-jab-choice="no">Rechazar</button><button type="button" data-jab-choice="yes">Aceptar estadísticas</button></div></div>';
-  document.querySelector('main').before(banner);
+  document.body.append(banner);
   const section = document.createElement('section');
   section.className='jab-analytics-footer';
   section.setAttribute('aria-label','Privacidad y preferencias');
@@ -71,12 +71,13 @@
     if(choice==='yes' || choice==='no') apply(choice);
   });
   section.querySelector('[data-jab-settings]').addEventListener('click',()=>{
-    banner.hidden=false; banner.scrollIntoView({block:'nearest',behavior:'auto'});
+    banner.hidden=false;
     banner.querySelector('button').focus({preventScroll:true});
   });
   document.addEventListener('click',e=>{
     const link=e.target.closest('a[href]');
     if(!link) return;
+    if(link.protocol==='tel:'){event('phone_click');return;}
     try { const url=new URL(link.href); if(url.hostname==='wa.me'||url.hostname==='api.whatsapp.com') event('whatsapp_click'); } catch {}
   },true);
   window.addEventListener('jab:lead-complete',()=>event('generate_lead',{lead_source:'web_form'}));

@@ -21,6 +21,7 @@ const link=s=>'https://wa.me/5493413828196?text='+encodeURIComponent(s);
 const sites={jab:['JAB','index.html','jab'],print:['3D360','3d360/index.html','3d360'],tech:['Tecnología 360','tecnologia360/index.html','tecnologia']};
 const items=Object.entries(sites).map(([id,[name,path]])=>'<a href="'+root+path+'" '+(id===brand?'aria-current="page"':'')+'>'+(id==='jab'&&brand==='jab'?'Inicio':name)+'</a>').join('');
 const current=sites[brand],modal=$('dialog');
+const logoSize={jab:'width="350" height="350"',print:'width="544" height="166"',tech:'width="384" height="112"'};
 let reset=()=>{};
 function show(title,html){
  reset();reset=()=>{};
@@ -30,11 +31,11 @@ function show(title,html){
 }
 modal.addEventListener('close',()=>{reset();reset=()=>{}});
 modal.addEventListener('click',e=>{if(e.target===modal&&!modal.dataset.sending)modal.close()});
-$('header').innerHTML='<div class="wrap bar"><a class="mark" href="'+root+current[1]+'"><img src="'+root+'assets/'+current[2]+'.svg" alt="'+current[0]+'"></a><nav class="links" id="links" aria-label="Principal">'+items+
+$('header').innerHTML='<div class="wrap bar"><a class="mark" href="'+root+current[1]+'"><img src="'+root+'assets/'+current[2]+'.svg" '+logoSize[brand]+' alt="'+current[0]+'"></a><nav class="links" id="links" aria-label="Principal">'+items+
  (brand==='jab'?'<a href="#sobre-mi">Sobre mí</a>':brand==='print'?'<a href="#catalogo">Catálogo</a>':'<a href="#servicios">Servicios</a>')+'<button class="statusLink" data-action="track">Seguimiento</button></nav>'+
  (brand==='print'?'<button class="btn solid" data-action="cart">'+icon('bag')+' Pedido <span data-count>0</span></button>':'<button aria-label="Contacto por WhatsApp" class="btn outline" data-action="contact">'+icon('wa')+'Contacto</button>')+
  '<button class="menu" aria-label="Menú" aria-controls="links" aria-expanded="false" data-action="menu">'+icon('menu')+'</button></div>';
-$('footer').innerHTML='<div class="wrap foot"><div><strong>'+(brand==='jab'?'Juan Alberto Benasar':current[0])+'</strong>Rosario, Santa Fe · Argentina</div><nav aria-label="Otras páginas">'+items+(brand==='print'?'<a href="https://www.instagram.com/3d360rosario/" target="_blank" rel="noopener noreferrer">Instagram</a>':'')+(location.protocol==='file:'&&!location.pathname.toLowerCase().endsWith('/index.html')?'':'<a href="'+root+'panel/index.html">Administración</a>')+'</nav><button class="plain" data-action="contact">'+icon('wa')+'341 382 8196</button></div>';
+$('footer').innerHTML='<div class="wrap foot"><div><strong>'+(brand==='jab'?'Juan Alberto Benasar':current[0])+'</strong>Rosario, Santa Fe · Argentina</div><nav aria-label="Otras páginas">'+items+(brand==='print'||brand==='tech'?'<a href="https://www.instagram.com/'+(brand==='print'?'3d360rosario':'tecnologia360rosario')+'/" target="_blank" rel="noopener noreferrer">Instagram</a>':'')+(location.protocol==='file:'&&!location.pathname.toLowerCase().endsWith('/index.html')?'':'<a href="'+root+'panel/index.html">Administración</a>')+'</nav><button class="plain" data-action="contact">'+icon('wa')+'341 382 8196</button></div>';
 $$('[data-i]').forEach(n=>n.outerHTML=icon(n.dataset.i));
 function menu(open){$('.menu').setAttribute('aria-expanded',String(open));$('.menu').innerHTML=icon(open?'close':'menu');$('.links').classList.toggle('open',open)}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!modal.open)menu(false)});
@@ -144,7 +145,7 @@ const catalogPrice=v=>new Intl.NumberFormat('es-AR',{style:'currency',currency:'
 function listing(cat){
  selectedCategory=cat;
  $('.filters').innerHTML=['Todos','Decoración','Escritorio','Souvenirs','Personalizado'].map(c=>'<button aria-pressed="'+(cat===c)+'" data-cat="'+c+'">'+c+'</button>').join('');
- $('.cards').innerHTML=products.map(([name,img,group,desc,price],id)=>id===4||cat!=='Todos'&&cat!==group?'':'<button class="product" data-product="'+id+'"><figure>'+(img?'<img src="../assets/'+img+'.webp" alt="">':'<span>3D360 · A pedido</span>')+'</figure><h3>'+safe(name)+'</h3><p>'+safe(desc)+'</p>'+(price==null?'':'<p>Desde '+safe(catalogPrice(price))+'</p>')+'<span>Personalizar</span></button>').join('')||'<p>No hay productos publicados en esta categoría.</p>';
+ $('.cards').innerHTML=products.map(([name,img,group,desc,price],id)=>id===4||cat!=='Todos'&&cat!==group?'':'<button class="product" data-product="'+id+'"><figure>'+(img?'<img src="../assets/'+img+'.webp" width="612" height="612" loading="lazy" decoding="async" alt="">':'<span>3D360 · A pedido</span>')+'</figure><h3>'+safe(name)+'</h3><p>'+safe(desc)+'</p>'+(price==null?'':'<p>Desde '+safe(catalogPrice(price))+'</p>')+'<span>Personalizar</span></button>').join('')||'<p>No hay productos publicados en esta categoría.</p>';
 }
 async function refreshCatalog(){
  try{
