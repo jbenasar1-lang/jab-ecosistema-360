@@ -110,8 +110,9 @@ $('#activate').onclick=()=>{
  openDialog('Primer acceso','<p>La cuenta del taller se gestiona en Supabase Auth. Es independiente de la contraseña de tu cuenta de Supabase.</p><p>Desde el proyecto <b>tecnologia360</b>, abrí <b>Authentication › Users › Add user › Create new user</b>. Ingresá tu correo autorizado y elegí una contraseña exclusiva.</p><p>Si sos el titular y el correo es tuyo, confirmalo en ese panel. Después volvé acá para ingresar. Solo se acepta la cuenta autorizada en la base.</p><a class="primary" target="_blank" rel="noopener noreferrer" href="https://supabase.com/dashboard/project/hifnsltwjocqhsvteugu/auth/users">Abrir usuarios de Supabase</a><p class="small">Si ya tenés cuenta, no crees otra. Elegí Olvidé mi contraseña para usar el enlace de restablecimiento.</p>')
 };
 const loopbackOrigins=new Set(['http://localhost:3000','http://127.0.0.1:3000','http://[::1]:3000']);
-const deployedPanelURL='https://jab-ecosistema-360.pages.dev/panel/';
- const isRecoveryURL=url=>loopbackOrigins.has(url.origin)||(url.origin==='https://jab-ecosistema-360.pages.dev'&&['/panel','/panel/','/panel/index.html'].includes(url.pathname));
+const deployedOrigins=new Set(['https://jab-ecosistema-360.pages.dev','https://benasar.com.ar','https://www.benasar.com.ar']);
+const deployedPanelURL=(deployedOrigins.has(location.origin)?location.origin:'https://jab-ecosistema-360.pages.dev')+'/panel/';
+ const isRecoveryURL=url=>loopbackOrigins.has(url.origin)||(deployedOrigins.has(url.origin)&&['/panel','/panel/','/panel/index.html'].includes(url.pathname));
  const isJwt=t=>typeof t==='string'&&t.length<=8192&&/^[-_A-Za-z0-9]+\.[-_A-Za-z0-9]+\.[-_A-Za-z0-9]+$/.test(t);
 function recoveryCredential(raw){
  let url;
