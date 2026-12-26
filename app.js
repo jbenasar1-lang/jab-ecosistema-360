@@ -215,6 +215,6 @@ document.addEventListener('click',e=>{
 // Analítica opcional, únicamente en las tres páginas públicas.
 if(location.protocol==='https:'&&['jab','print','tech'].includes(brand)){
  const analyticsScript=document.createElement('script');
- analyticsScript.src=root+'assets/analytics.js';
+ analyticsScript.src=root+'assets/analytics.js?v=20261226-2';
  document.head.append(analyticsScript);
 }
