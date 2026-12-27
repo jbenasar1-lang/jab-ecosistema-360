@@ -18,12 +18,12 @@ final="jab360-${stamp}.dump"
 tmp="$(mktemp .jab360.XXXXXXXX)"
 trap 'rm -f -- "$tmp"' EXIT
 pg_dump --no-password --format=custom --no-owner --no-privileges --enable-row-security \
-  --table=public.jab_pedidos --table=public.jab_consultas --table=public.jab_catalogo --table=public.jab_caja --table=public.jab_inventario \
+  --table=public.jab_pedidos --table=public.jab_consultas --table=public.jab_catalogo --table=public.jab_caja --table=public.jab_inventario --table=public.jab_costos --table=public.jab_stock_historial \
   --file="$tmp"
 [[ -s "$tmp" ]]
 # Verificar lista de objetos y legibilidad (no restaura ni modifica producción).
 listing="$(pg_restore --list "$tmp")"
-for table in jab_pedidos jab_consultas jab_catalogo jab_caja jab_inventario; do
+for table in jab_pedidos jab_consultas jab_catalogo jab_caja jab_inventario jab_costos jab_stock_historial; do
   grep -q "TABLE DATA public $table " <<<"$listing" || { echo "Falta tabla $table" >&2; exit 1; }
 done
 pg_restore --data-only --file=/dev/null "$tmp"

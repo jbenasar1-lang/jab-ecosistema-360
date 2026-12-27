@@ -306,6 +306,7 @@ function render(){
  const clients=section==='clients';
  const scope=rows.filter(r=>section==='agenda'?!closed(r)&&r.fecha_objetivo:!names[section]||section===r.area);
  $('#activeNum').textContent=rows.filter(r=>!closed(r)).length;
+ if($('#alertNum')){const count=rows.filter(r=>!closed(r)&&(['Recibido','Esperando confirmación','Listo para retirar'].includes(r.estado)||(r.fecha_objetivo&&r.fecha_objetivo<=dayKey(2)))).length;$('#alertNum').textContent=count||'';}
  $('#stats').innerHTML=categories.map(([title,ico,style,fn],i)=>'<button data-stat="'+i+'" aria-pressed="'+(active===i)+'"><span>'+title+'</span><i class="'+style+'">'+svg(ico)+'</i><b>'+scope.filter(fn).length+'</b></button>').join('');
  const q=fold($('#find').value.trim()),digits=q.replace(/[^\d]/g,'');
  const matching=scope.filter(r=>(active===-1||categories[active][3](r))&&(!$('#status').value||r.estado===$('#status').value)&&(!q||fold([r.telefono,r.nombre,r.detalle,r.codigo,r.origen,r.estado,names[r.area]].join(' ')).includes(q)||(digits.length>=5&&r.telefono.includes(digits))));
@@ -355,6 +356,7 @@ function edit(original,client){
  form.oninput=()=>editing=true;form.onchange=()=>editing=true;
  $('#dismiss').onclick=()=>{if(saving)return;if(client){if(!editing||confirm('¿Volver sin guardar los cambios?'))historyOf(client)}else closeDialog()};
  if($('#copy'))$('#copy').onclick=async e=>{const el=e.currentTarget;try{await navigator.clipboard.writeText(code);el.textContent='Código copiado'}catch{el.textContent='Seleccioná el código de arriba'}};
+ if(original){const b=document.createElement('button');b.type='button';b.className='border';b.textContent='Finanzas del trabajo';b.onclick=()=>{if(!editing||confirm('¿Descartar cambios sin guardar?'))window.jabFinance.work(original)};$('#copy').parentElement.append(b)}
  if(original&&original.presupuesto_ars!=null){const b=document.createElement('button');b.type='button';b.className='border';b.textContent='Presupuesto PDF';b.onclick=()=>{if(!editing||confirm('¿Descartar los cambios sin guardar?'))quotePrint(original)};$('#copy').parentElement.append(b)}
  form.onsubmit=async e=>{
   e.preventDefault();if(saving)return;
@@ -426,8 +428,8 @@ function quotePrint(r){
 window.addEventListener('afterprint',()=>document.body.classList.remove('printing-quote'));
 async function backupAll(){
  if(demo||!session){openDialog('Copia de seguridad','<p>Ingresá con tu cuenta para exportar tus datos reales.</p>');return}
- openDialog('Copia de seguridad','<p>Descargá un archivo JSON con solicitudes, datos de clientes, notas internas, catálogo, caja e inventario. Guardalo en un lugar privado. No es una copia automática del servidor.</p><button class="primary" id="backupDownload">Descargar respaldo privado</button><div id="backupMsg" class="error" hidden></div>');
- $('#backupDownload').onclick=async()=>{const b=$('#backupDownload');b.disabled=true;try{const [p,t,catalogo,gestion]=await Promise.all([loadArea('p'),loadArea('t'),loadCatalog(),window.jabExportManagement()]);const url=URL.createObjectURL(new Blob([JSON.stringify({version:2,fecha:new Date().toISOString(),pedidos:p,consultas:t,catalogo,...gestion},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='JAB-respaldo-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);notice('#backupMsg','Archivo generado.',true)}catch{notice('#backupMsg','No se pudo completar la descarga.')}finally{b.disabled=false}};
+ openDialog('Copia de seguridad','<p>Descargá un archivo JSON con solicitudes, datos de clientes, notas internas, catálogo, caja, costos, inventario e historial de stock. Guardalo en un lugar privado. No es una copia automática del servidor.</p><button class="primary" id="backupDownload">Descargar respaldo privado</button><div id="backupMsg" class="error" hidden></div>');
+ $('#backupDownload').onclick=async()=>{const b=$('#backupDownload');b.disabled=true;try{const [p,t,catalogo,gestion]=await Promise.all([loadArea('p'),loadArea('t'),loadCatalog(),window.jabExportManagement()]);const url=URL.createObjectURL(new Blob([JSON.stringify({version:3,fecha:new Date().toISOString(),pedidos:p,consultas:t,catalogo,...gestion},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='JAB-respaldo-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);notice('#backupMsg','Archivo generado.',true)}catch{notice('#backupMsg','No se pudo completar la descarga.')}finally{b.disabled=false}};
 }
 function costTool(){
  openDialog('Calculadora 3D360','<form id="costForm" class="record"><label>Gramos totales de filamento<input type="number" min="0" step=".01" name="g" required></label><label>Precio por kg (ARS)<input type="number" min="0" step=".01" name="kg" required></label><label>Horas de impresión (totales)<input type="number" min="0" step=".01" name="h" required></label><label>Costo por hora (máquina y energía)<input type="number" min="0" step=".01" name="hr" required></label><label>Mano de obra, empaque y otros costos (total)<input type="number" min="0" step=".01" name="other" value="0" required></label><label>Unidades<input type="number" min="1" step="1" name="qty" value="1" required></label><label>Margen bruto deseado (%)<input type="number" min="0" max="95" step=".1" name="margin" value="30" required></label><button class="primary">Calcular</button><div id="costResult" aria-live="polite"></div></form>');
@@ -442,7 +444,7 @@ handleRecoveryCallback();
  const areas={p:'3D360',t:'Tecnología 360'};
  const tables={cash:'jab_caja',stock:'jab_inventario'};
  const titles={cash:'Caja y movimientos',stock:'Inventario de insumos'};
- const fields={cash:'id,fecha,area,tipo,concepto,importe,referencia',stock:'id,area,nombre,unidad,stock,minimo,costo_unitario,activo,actualizado'};
+ const fields={cash:'id,fecha,area,tipo,concepto,importe,referencia,pedido_codigo,consulta_codigo',stock:'id,area,nombre,unidad,stock,minimo,costo_unitario,activo,actualizado'};
  const records={cash:[],stock:[]};
  const fmt=n=>new Intl.NumberFormat('es-AR',{maximumFractionDigits:3}).format(n);
  const opts=(obj,val)=>Object.entries(obj).map(([k,v])=>'<option value="'+esc(k)+'"'+(k===val?' selected':'')+'>'+esc(v)+'</option>').join('');
@@ -453,7 +455,7 @@ handleRecoveryCallback();
    if(!Array.isArray(result))throw Error('Respuesta inválida');arr.push(...result);if(result.length<500)return arr;
   }
  }
- window.jabExportManagement=async()=>{const [caja,inventario]=await Promise.all([all('cash'),all('stock')]);return {caja,inventario}};
+ window.jabExportManagement=async()=>{const [caja,inventario,extra]=await Promise.all([all('cash'),all('stock'),window.jabFinance.export()]);return {caja,inventario,...extra}};
  async function open(kind){
   if(demo){openDialog(titles[kind],'<p>Ingresá con tu cuenta de administrador para gestionar los datos reales. La demo no guarda información.</p>');return}
   const c=cycle;
@@ -483,13 +485,22 @@ handleRecoveryCallback();
   const cash=kind==='cash';r=r||{};
   const input=(name,label,type,value,extra='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+esc(value??'')+'" '+extra+'></label>';
   openDialog((r.id?'Editar ':'Nuevo ')+(cash?'movimiento':'insumo'),'<form id="jabRecord" class="record"><label>Emprendimiento<select name="area" required>'+opts(areas,r.area||'p')+'</select></label>'+
-  (cash?input('fecha','Fecha del movimiento','date',r.fecha||dayKey(),'required')+'<label>Tipo<select name="tipo">'+opts({ingreso:'Cobro',egreso:'Pago'},r.tipo||'ingreso')+'</select></label>'+input('concepto','Concepto','text',r.concepto,'required maxlength="180"')+input('importe','Importe efectivo (ARS)','number',r.importe,'required min="0.01" max="999999999999" step="0.01"')+input('referencia','Referencia de pedido / reparación (opcional)','text',r.referencia,'maxlength="100"'):
+  (cash?input('fecha','Fecha del movimiento','date',r.fecha||dayKey(),'required')+'<label>Tipo<select name="tipo">'+opts({ingreso:'Cobro',egreso:'Pago'},r.tipo||'ingreso')+'</select></label>'+input('concepto','Concepto','text',r.concepto,'required maxlength="180"')+input('importe','Importe efectivo (ARS)','number',r.importe,'required min="0.01" max="999999999999" step="0.01"')+input('referencia','Referencia libre (opcional)','text',r.referencia,'maxlength="100"')+'<label>Vincular trabajo (opcional)<select name="job" id="jabLinked"></select></label>':
   input('nombre','Nombre del insumo / repuesto','text',r.nombre,'required maxlength="180"')+'<label>Unidad<select name="unidad">'+opts({unidad:'Unidades',gramo:'Gramos',metro:'Metros',ml:'Mililitros'},r.unidad||'unidad')+'</select></label>'+input('stock','Existencias actuales','number',r.stock??0,'required min="0" max="99999999999" step="0.001"')+input('minimo','Stock mínimo','number',r.minimo??0,'required min="0" max="99999999999" step="0.001"')+input('costo_unitario','Costo por unidad de medida (ARS)','number',r.costo_unitario??0,'required min="0" max="999999999999" step="0.01"')+'<label>Estado<select name="activo">'+opts({true:'Activo',false:'Archivado'},String(r.activo!==false))+'</select></label>')+
   '<div id="jabSaveError" class="error" hidden></div><button class="primary" id="jabSave">Guardar</button><button type="button" class="border" id="jabBack">Volver al listado</button></form>');
-  const f=$('#jabRecord');f.oninput=()=>editing=true;$('#jabBack').onclick=()=>{if(!editing||confirm('¿Descartar cambios?')){editing=false;renderList(kind)}};
+  const f=$('#jabRecord');
+  if(cash){
+   let current=r.pedido_codigo||r.consulta_codigo||'';
+   const renderLinks=()=>{const area=f.elements.area.value, choices={'':'Sin vincular'};for(const job of rows.filter(x=>x.area===area)){choices[job.codigo]=job.nombre+' · #'+displayCode(job)+' · '+job.estado;}
+    if(current&&!choices[current]&&area===r.area)choices[current]='Trabajo vinculado · '+current.slice(0,8);
+    $('#jabLinked').innerHTML=opts(choices,current);};
+   renderLinks();f.elements.area.onchange=()=>{current='';renderLinks();editing=true};
+  }else if(r.id){const b=document.createElement('button');b.type='button';b.className='border';b.textContent='Historial de existencias';b.onclick=()=>{if(!editing||confirm('¿Descartar cambios?'))window.jabFinance.history(r)};f.append(b)}
+  f.oninput=()=>editing=true;$('#jabBack').onclick=()=>{if(!editing||confirm('¿Descartar cambios?')){editing=false;renderList(kind)}};
   f.onsubmit=async e=>{
    e.preventDefault();if(saving)return;
    const data=Object.fromEntries(new FormData(f));const body=cash?{...data,concepto:data.concepto.trim(),referencia:data.referencia.trim(),importe:Number(data.importe)}:{...data,nombre:data.nombre.trim(),stock:Number(data.stock),minimo:Number(data.minimo),costo_unitario:Number(data.costo_unitario),activo:data.activo==='true',actualizado:new Date().toISOString()};
+   if(cash){body.pedido_codigo=body.area==='p'&&data.job?data.job:null;body.consulta_codigo=body.area==='t'&&data.job?data.job:null;delete body.job;}
    if(!(cash?body.concepto:body.nombre)){notice('#jabSaveError','Completá el nombre o concepto.');return}
    const c=cycle; saving=true;$('#jabSave').disabled=true;
    try{
@@ -502,4 +513,109 @@ handleRecoveryCallback();
   };
  }
  $('#cashManage').onclick=()=>open('cash');$('#stockManage').onclick=()=>open('stock');
+})();
+
+/* JAB finanzas y alertas: solo sesión del titular; demostración aislada. */
+(() => {
+const getAll=async (table,fields,order)=>{const out=[];for(let offset=0;;offset+=500){const v=await api(table+'?select='+fields+'&order='+order+'&limit=500&offset='+offset);if(!Array.isArray(v))throw Error();out.push(...v);if(v.length<500)return out}};
+const cashFields='id,area,fecha,tipo,concepto,importe,referencia,pedido_codigo,consulta_codigo';
+const costFields='id,pedido_codigo,consulta_codigo,fecha,concepto,importe';
+const stockFields='id,area,nombre,unidad,stock,minimo,activo';
+const readCash=()=>getAll('jab_caja',cashFields,'fecha.desc,id.asc');
+const readCosts=()=>getAll('jab_costos',costFields,'fecha.desc,id.asc');
+const readStock=()=>getAll('jab_inventario',stockFields,'nombre.asc,id.asc');
+const readHistory=()=>getAll('jab_stock_historial','id,insumo_id,fecha,anterior,nuevo','fecha.desc,id.asc');
+const brands={p:'3D360',t:'Tecnología 360'};
+const select=(choices,value='')=>Object.entries(choices).map(([k,v])=>'<option value="'+esc(k)+'"'+(k===value?' selected':'')+'>'+esc(v)+'</option>').join('');
+const cents=v=>Math.round(Number(v||0)*100);
+const sum=(items,fn)=>items.reduce((n,r)=>n+fn(r),0);
+const m=n=>esc(money(n/100));
+const match=(entry,r)=>entry[r.area==='p'?'pedido_codigo':'consulta_codigo']===r.codigo;
+const linked=(r)=>({pedido_codigo:r.area==='p'?r.codigo:null,consulta_codigo:r.area==='t'?r.codigo:null});
+const badgeText=(value)=>'<span>'+esc(value)+'</span>';
+function metrics(items){return '<div class="managementMetrics">'+items.map(([label,value])=>'<div><small>'+esc(label)+'</small><strong>'+value+'</strong></div>').join('')+'</div>'}
+function demoData(){
+ const j=rows.find(r=>r.area==='p'),t=rows.find(r=>r.area==='t'),fecha=dayKey();
+ const caja=[{area:'p',fecha,tipo:'ingreso',importe:15000,...(j?linked(j):{})},{area:'t',fecha,tipo:'ingreso',importe:32000,...(t?linked(t):{})},{area:'p',fecha,tipo:'egreso',importe:8500},{area:'t',fecha,tipo:'egreso',importe:12000}];
+ const costos=j?[{...linked(j),fecha,concepto:'Material ilustrativo',importe:6000}]:[];
+ return {jobs:rows,caja,costos,stock:[{area:'p',nombre:'PLA de ejemplo',unidad:'gramo',stock:50,minimo:100,activo:true}]};
+}
+let taskSeq=0;
+async function dataDialog(title, fn){
+ const c=cycle,seq=++taskSeq;
+ openDialog(title,'<p id="financeWait" role="status">Cargando información…</p>');
+ try{
+  let data;
+  if(demo)data=demoData();else{const [p,t,caja,costos,stock]=await Promise.all([loadArea('p'),loadArea('t'),readCash(),readCosts(),readStock()]);data={jobs:[...p,...t],caja,costos,stock}}
+  if(c===cycle&&seq===taskSeq&&$('#financeWait'))fn(data);
+ }catch{if(c===cycle&&seq===taskSeq&&$('#financeWait'))openDialog(title,'<p>No se pudieron cargar todos los datos. Reintentá desde el menú.</p>')}
+}
+function jobTotals(r,data){
+ const cash=data.caja.filter(v=>match(v,r)),costs=data.costos.filter(v=>match(v,r));
+ const collected=sum(cash,v=>v.tipo==='ingreso'?cents(v.importe):0), paid=sum(cash,v=>v.tipo==='egreso'?cents(v.importe):0);
+ const cost=sum(costs,v=>cents(v.importe)), quoted=r.presupuesto_ars==null?null:cents(r.presupuesto_ars);
+ return {cash,costs,collected,paid,cost,quoted,balance:quoted===null?null:quoted-collected,margin:quoted===null||!costs.length?null:quoted-cost};
+}
+function dashboard(data){
+ openDialog('Dashboard financiero','<div class="managementTools"><label>Marca<select id="finArea">'+select({'':'Ambas marcas',...brands})+'</select></label><label>Mes de caja<input id="finMonth" type="month" value="'+dayKey().slice(0,7)+'"></label></div>'+(demo?'<p class="small">Datos ilustrativos: no representan tus resultados reales.</p>':'')+'<div id="finStats"></div><h3>Flujo de caja por marca</h3><div id="finBars"></div><h3>Rentabilidad por trabajo</h3><label class="finFilter">Buscar cliente o código<input id="finSearch" type="search" placeholder="Nombre, código o detalle"></label><div id="finJobs"></div><p class="small">Caja mensual: cobros y pagos efectivos. Trabajos: acumulado histórico por solicitud; margen estimado = presupuesto menos costos imputados, no ganancia definitiva. No incorpora costos que todavía no cargaste.</p>');
+ function render(){
+  const area=$('#finArea').value,month=$('#finMonth').value,q=fold($('#finSearch').value.trim());
+  const current=data.caja.filter(r=>(!area||r.area===area)&&(!month||r.fecha.startsWith(month)));
+  const inc=sum(current,r=>r.tipo==='ingreso'?cents(r.importe):0),out=sum(current,r=>r.tipo==='egreso'?cents(r.importe):0);
+  const jobs=data.jobs.filter(r=>!area||r.area===area);
+  const pending=jobs.filter(r=>r.estado!=='Cancelado').reduce((v,r)=>v+Math.max(0,jobTotals(r,data).balance||0),0);
+  const noCosts=jobs.filter(r=>r.presupuesto_ars!=null&&r.estado!=='Cancelado'&&!jobTotals(r,data).costs.length).length;
+  $('#finStats').innerHTML=metrics([['Cobros del período',m(inc)],['Pagos del período',m(out)],['Flujo neto',m(inc-out)],['Presupuestado aún no cobrado (histórico)',m(pending)],['Cotizados sin costos registrados',esc(noCosts)]]);
+  const chart=Object.keys(brands).filter(a=>!area||a===area).map(a=>({a,inc:sum(current,r=>r.area===a&&r.tipo==='ingreso'?cents(r.importe):0),out:sum(current,r=>r.area===a&&r.tipo==='egreso'?cents(r.importe):0)}));
+  const max=Math.max(1,...chart.flatMap(x=>[x.inc,x.out]));
+  $('#finBars').innerHTML=chart.map(v=>'<div class="finBarGroup"><strong>'+esc(brands[v.a])+'</strong><div><span>Cobros '+m(v.inc)+'</span><div class="finTrack"><i style="width:'+100*v.inc/max+'%"></i></div></div><div><span>Pagos '+m(v.out)+'</span><div class="finTrack finOut"><i style="width:'+100*v.out/max+'%"></i></div></div></div>').join('');
+  const shown=jobs.filter(r=>!q||fold([r.nombre,r.codigo,r.detalle].join(' ')).includes(q));
+  $('#finJobs').innerHTML=shown.map((r,i)=>{const t=jobTotals(r,data);return '<button class="ticket managementTicket" data-fin-job="'+i+'"><strong>'+esc(r.nombre)+' · #'+esc(displayCode(r))+'</strong><p>'+esc(brands[r.area])+' · '+esc(r.estado)+'</p><span>Cobrado '+m(t.collected)+' · '+(t.margin===null?'Margen sin calcular':'Margen estimado '+m(t.margin))+'</span></button>'}).join('')||'<p>No hay solicitudes para esta selección.</p>';
+  dlg.querySelectorAll('[data-fin-job]').forEach(b=>b.onclick=()=>workView(shown[+b.dataset.finJob],data));
+ }
+ $('#finArea').onchange=render;$('#finMonth').onchange=render;$('#finSearch').oninput=render;render();
+}
+function workView(r,data){
+ const t=jobTotals(r,data);
+ const title='Finanzas · #'+displayCode(r);
+ const rate=t.margin!==null&&t.quoted>0?' · '+(100*t.margin/t.quoted).toFixed(1)+'%':'';
+ openDialog(title,'<p><strong>'+esc(r.nombre)+'</strong> · '+esc(brands[r.area])+' · '+esc(r.estado)+'</p>'+metrics([['Presupuesto',t.quoted===null?'Sin cotizar':m(t.quoted)],['Cobrado',m(t.collected)],['Saldo presupuesto',t.balance===null?'Sin cotizar':m(t.balance)],['Pagos asociados',m(t.paid)],['Costos imputados',t.costs.length?m(t.cost):'Sin cargar'],['Margen estimado',t.margin===null?'Sin calcular':m(t.margin)+esc(rate)]])+
+ (demo?'<p class="small">Demostración: no se guardan movimientos.</p>':'<div class="finActions"><button class="primary" id="finCollect">Registrar cobro / anticipo</button><button class="border" id="finPay">Registrar pago</button><button class="border" id="finCost">Imputar costo</button></div>')+'<h3>Movimientos vinculados</h3><div class="managementRows">'+(t.cash.map((v,i)=>'<button class="ticket managementTicket" data-fin-cash="'+i+'"><strong>'+esc(v.concepto||v.tipo)+'</strong><span>'+esc(v.fecha)+' · '+(v.tipo==='ingreso'?'+ ':'− ')+m(cents(v.importe))+'</span></button>').join('')||'<p>Sin movimientos vinculados.</p>')+'</div><h3>Costos imputados</h3><div class="managementRows">'+(t.costs.map((v,i)=>'<button class="ticket managementTicket" data-fin-cost="'+i+'"><strong>'+esc(v.concepto)+'</strong><span>'+esc(v.fecha)+' · '+m(cents(v.importe))+'</span></button>').join('')||'<p>Sin costos cargados.</p>')+'</div><p class="small">Registrá el pago en caja cuando salga dinero. Imputá el costo del trabajo una sola vez (material, mano de obra, repuesto, etc.). No se suman pagos y costos entre sí para calcular el margen.</p><button class="border" id="finReturn">Volver al dashboard</button><button class="border" id="finJobDetail">Abrir solicitud</button>');
+ $('#finReturn').onclick=()=>dashboard(data);$('#finJobDetail').onclick=()=>edit(r);
+ if(!demo){$('#finCollect').onclick=()=>record(r,data,'ingreso');$('#finPay').onclick=()=>record(r,data,'egreso');$('#finCost').onclick=()=>record(r,data,'cost');
+ dlg.querySelectorAll('[data-fin-cash]').forEach(b=>b.onclick=()=>record(r,data,t.cash[+b.dataset.finCash].tipo,t.cash[+b.dataset.finCash]));
+ dlg.querySelectorAll('[data-fin-cost]').forEach(b=>b.onclick=()=>record(r,data,'cost',t.costs[+b.dataset.finCost]));}
+}
+function record(r,data,kind,old={}){
+ const cost=kind==='cost';
+ openDialog((old.id?'Editar ':'Registrar ')+(cost?'costo':kind==='ingreso'?'cobro':'pago'),'<p>Trabajo #'+esc(displayCode(r))+' · '+esc(r.nombre)+'</p><form class="record" id="finForm"><label>Fecha<input name="fecha" type="date" required value="'+esc(old.fecha||dayKey())+'"></label><label>Concepto<input name="concepto" required maxlength="180" value="'+esc(old.concepto||'')+'" placeholder="'+(cost?'Filamento, repuesto, mano de obra':'Anticipo, saldo, compra')+'"></label><label>Importe (ARS)<input name="importe" type="number" min="0.01" max="999999999999" step="0.01" required value="'+esc(old.importe??'')+'"></label><div id="finErr" class="error" hidden></div><button class="primary" id="finSave">Guardar</button><button class="border" type="button" id="finCancel">Volver</button></form>');
+ const f=$('#finForm');f.oninput=()=>editing=true;$('#finCancel').onclick=()=>{if(!editing||confirm('¿Descartar cambios?')){editing=false;workView(r,data)}};
+ f.onsubmit=async e=>{
+  e.preventDefault();if(saving||demo)return;const v=Object.fromEntries(new FormData(f));const body={...v,concepto:v.concepto.trim(),importe:Number(v.importe),...linked(r),...(cost?{}:{area:r.area,tipo:kind,referencia:displayCode(r)})};if(!body.concepto){notice('#finErr','Completá el concepto');return}
+  const c=cycle; saving=true;$('#finSave').disabled=true;
+  try{const res=await api((cost?'jab_costos':'jab_caja')+(old.id?'?id=eq.'+encodeURIComponent(old.id):''),{method:old.id?'PATCH':'POST',body,prefer:'return=representation'});if(!Array.isArray(res)||res.length!==1)throw Error();if(c!==cycle)return;
+  const key=cost?'costos':'caja';data[key]=[res[0],...data[key].filter(v=>v.id!==res[0].id)];editing=false;workView(r,data);say('Movimiento guardado');
+  }catch{if(c===cycle)notice('#finErr','No se pudo guardar. Actualizá antes de reintentar.')}
+  finally{if(c===cycle){saving=false;if($('#finSave'))$('#finSave').disabled=false}}
+ };
+}
+function alerts(data){
+ const today=dayKey(),soon=dayKey(2);
+ const open=data.jobs.filter(r=>!closed(r)),lateJobs=open.filter(r=>r.fecha_objetivo&&r.fecha_objetivo<today),due=open.filter(r=>r.fecha_objetivo&&r.fecha_objetivo>=today&&r.fecha_objetivo<=soon),newJobs=open.filter(r=>r.estado==='Recibido'),quotes=open.filter(r=>r.estado==='Esperando confirmación'),ready=open.filter(r=>r.estado==='Listo para retirar'),low=data.stock.filter(r=>r.activo&&Number(r.stock)<=Number(r.minimo));
+ const groups=[['Vencidos',lateJobs],['Entregas próximas a 48 h',due],['Solicitudes nuevas',newJobs],['Presupuestos por confirmar',quotes],['Listos para retirar',ready]];
+ openDialog('Alertas y seguimiento',(demo?'<p class="small">Ejemplo de funcionamiento. No envía mensajes.</p>':'')+metrics(groups.map(([n,v])=>[n,esc(v.length)]).concat([['Insumos para reponer',esc(low.length)]]))+
+ groups.map(([label,list],idx)=>'<section class="finAlertGroup"><h3>'+esc(label)+'</h3>'+(list.map((r,i)=>'<div class="finAlert"><button class="ticket managementTicket" data-alert-group="'+idx+'" data-alert-job="'+i+'"><strong>'+esc(r.nombre)+' · #'+esc(displayCode(r))+'</strong><span>'+esc(brands[r.area])+' · '+esc(r.fecha_objetivo||r.estado)+'</span></button>'+(!demo&&/^[0-9]{8,15}$/.test(r.telefono)?'<a class="border" target="_blank" rel="noopener noreferrer" href="https://wa.me/'+esc(waNumber(r.telefono))+'?text='+encodeURIComponent('Hola '+r.nombre.split(' ')[0]+', te escribo desde '+brands[r.area]+'. '+(idx===4?'Tu trabajo está listo para coordinar la entrega.':idx===3?'¿Pudiste revisar el presupuesto?':idx===2?'Recibimos tu solicitud, vamos a revisarla.':'Quería coordinar el seguimiento de tu trabajo.')+' Referencia #'+displayCode(r))+ '">Preparar WhatsApp</a>':'')+'</div>').join('')||'<p class="small">Sin pendientes.</p>')+'</section>').join('')+'<h3>Stock mínimo</h3>'+ (low.map(r=>'<p>'+esc(r.nombre)+' · '+esc(brands[r.area])+' · '+esc(r.stock)+' '+esc(r.unidad)+'</p>').join('')||'<p class="small">Sin alertas de stock.</p>')+'<p class="small">Se recalculan al abrir o actualizar el panel. WhatsApp abre un borrador para que lo revises y envíes vos; no se envía nada automáticamente.</p>');
+ dlg.querySelectorAll('[data-alert-job]').forEach(b=>b.onclick=()=>edit(groups[+b.dataset.alertGroup][1][+b.dataset.alertJob]));
+}
+window.jabFinance={
+ dashboard:()=>dataDialog('Dashboard financiero',dashboard),
+ work:r=>dataDialog('Finanzas del trabajo',d=>workView(d.jobs.find(v=>v.codigo===r.codigo&&v.area===r.area)||r,d)),
+ alerts:()=>dataDialog('Alertas y seguimiento',alerts),
+ export:async()=>({costos:await readCosts(),historial_stock:await readHistory()}),
+ history:async r=>{
+  if(demo)return;
+  const c=cycle;openDialog('Historial · '+r.nombre,'<p id="stockWait">Cargando historial…</p>');try{const list=(await readHistory()).filter(v=>v.insumo_id===r.id);if(c!==cycle||!$('#stockWait'))return;openDialog('Historial · '+r.nombre,list.map(v=>'<p>'+esc(new Date(v.fecha).toLocaleString('es-AR',{timeZone:zone}))+' · '+esc(v.anterior)+' → '+esc(v.nuevo)+' '+esc(r.unidad)+'</p>').join('')||'<p>Sin cambios registrados desde la activación del historial.</p>')}catch{if(c===cycle&&$('#stockWait'))openDialog('Historial','<p>No pudimos cargar el historial.</p>')}
+ }
+};
+$('#financeManage').onclick=window.jabFinance.dashboard;$('#alertManage').onclick=window.jabFinance.alerts;
 })();
