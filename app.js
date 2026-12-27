@@ -142,24 +142,25 @@ try{const old=JSON.parse(localStorage.getItem('jab.cart.v1'));if(Array.isArray(o
 function sync(){try{localStorage.setItem('jab.cart.v1',JSON.stringify(order))}catch{}$$('[data-count]').forEach(n=>n.textContent=order.reduce((sum,p)=>sum+p.qty,0))}
 let selectedCategory='Todos', catalogQuery='';
 const catalogPrice=v=>new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS',maximumFractionDigits:2}).format(v);
+const photoUrl=(img,path)=>typeof path==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$/.test(path)?'https://hifnsltwjocqhsvteugu.supabase.co/storage/v1/object/public/jab-catalogo/'+path:img?'../assets/'+img+'.webp':'';
 function listing(cat){
  selectedCategory=cat;
  $('.filters').innerHTML=['Todos',...new Set(['Decoración','Escritorio','Souvenirs','Personalizado',...products.filter(Boolean).map(p=>p[2])])].map(c=>'<button aria-pressed="'+(cat===c)+'" data-cat="'+safe(c)+'">'+safe(c)+'</button>').join('');
- $('.cards').innerHTML=products.map(([name,img,group,desc,price],id)=>id===4||(cat!=='Todos'&&cat!==group)||!(name+' '+desc+' '+group).toLowerCase().includes(catalogQuery)?'':'<button class="product" data-product="'+id+'"><figure>'+(img?'<img src="../assets/'+img+'.webp" width="612" height="612" loading="lazy" decoding="async" alt="">':'<span>3D360 · A pedido</span>')+'</figure><h3>'+safe(name)+'</h3><p>'+safe(desc)+'</p>'+(price==null?'':'<p>Desde '+safe(catalogPrice(price))+'</p>')+'<span>Personalizar</span></button>').join('')||'<p>No hay productos publicados en esta categoría.</p>';
+ $('.cards').innerHTML=products.map(([name,img,group,desc,price,photo],id)=>id===4||(cat!=='Todos'&&cat!==group)||!(name+' '+desc+' '+group).toLowerCase().includes(catalogQuery)?'':'<button class="product" data-product="'+id+'"><figure>'+(photoUrl(img,photo)?'<img src="'+safe(photoUrl(img,photo))+'" width="612" height="612" loading="lazy" decoding="async" alt="">':'<span>3D360 · A pedido</span>')+'</figure><h3>'+safe(name)+'</h3><p>'+safe(desc)+'</p>'+(price==null?'':'<p>Desde '+safe(catalogPrice(price))+'</p>')+'<span>Personalizar</span></button>').join('')||'<p>No hay productos publicados en esta categoría.</p>';
 }
 async function refreshCatalog(){
  try{
-  const response=await fetch(intakeUrl+'jab_catalogo?select=id,nombre,imagen,categoria,descripcion,precio_ars&activo=eq.true&order=id.asc',{credentials:'omit',headers:{apikey:publicKey},signal:AbortSignal.timeout(8000)});
+  const response=await fetch(intakeUrl+'jab_catalogo?select=id,nombre,imagen,categoria,descripcion,precio_ars,foto_path&activo=eq.true&order=id.asc',{credentials:'omit',headers:{apikey:publicKey},signal:AbortSignal.timeout(8000)});
   if(!response.ok)throw Error();
   const rows=await response.json();if(!Array.isArray(rows))throw Error();
   const next=[];next[4]=products[4];
-  for(const r of rows){if(Number.isInteger(r.id)&&r.id>=0&&r.id<=9999&&r.id!==4)next[r.id]=[r.nombre,['florero','soporte','llavero','organizador'].includes(r.imagen)?r.imagen:null,r.categoria,r.descripcion,r.precio_ars];}
+  for(const r of rows){if(Number.isInteger(r.id)&&r.id>=0&&r.id<=9999&&r.id!==4)next[r.id]=[r.nombre,['florero','soporte','llavero','organizador'].includes(r.imagen)?r.imagen:null,r.categoria,r.descripcion,r.precio_ars,r.foto_path];}
   products=next;listing(selectedCategory);sync();
  }catch{const n=document.createElement('p');n.className='note';n.textContent='No pudimos actualizar el catálogo. Confirmá disponibilidad y precio por WhatsApp.';$('.cards').before(n)}
 }
 function configure(id,index=-1){
  const product=products[id];if(!product){show('Consultar disponibilidad','<p>Esta pieza ya no figura en el catálogo. Podés quitarla del pedido o consultar por WhatsApp.</p><button class="btn" data-action="cart">Volver al pedido</button>');return}const data=order[index]||{qty:1,detail:'',color:['Aqua','Verde','Amarillo','Naranja','Aqua'][id]||'Aqua'};
- show(product[0],'<form id="configure">'+(product[4]==null?'':'<p class="note">Precio base: '+safe(catalogPrice(product[4]))+' por unidad. Se confirma según la personalización.</p>')+(product[1]?'<img class="preview" src="../assets/'+product[1]+'.webp" alt="Modelo ilustrativo">':'')+
+ show(product[0],'<form id="configure">'+(product[4]==null?'':'<p class="note">Precio base: '+safe(catalogPrice(product[4]))+' por unidad. Se confirma según la personalización.</p>')+(photoUrl(product[1],product[5])?'<img class="preview" src="'+safe(photoUrl(product[1],product[5]))+'" alt="'+safe(product[0])+'">':'')+
  '<fieldset><legend>Color preferido · <span id="chosen">'+data.color+'</span></legend><div class="choice">'+Object.entries(colors).map(([name,col])=>'<label title="'+name+'" class="swatch"><input type="radio" name="color" aria-label="'+name+'" value="'+name+'" '+(name===data.color?'checked':'')+'><span style="--c:'+col+'"></span></label>').join('')+'</div></fieldset>'+
  '<label>Cantidad<input name="qty" type="number" required min="1" max="999" step="1" value="'+data.qty+'"></label><label>'+(id===4?'Describí la pieza y sus medidas':'Personalización (opcional)')+'<textarea name="detail" maxlength="300" '+(id===4?'required':'')+' placeholder="Nombre, medidas, fecha de entrega…">'+safe(data.detail)+'</textarea></label><button class="btn solid">'+(index>=0?'Guardar cambios':'Agregar a mi pedido')+'</button></form>');
  const f=$('#configure');f.onchange=()=>{$('#chosen').textContent=f.color.value};f.detail.oninput=()=>f.detail.setCustomValidity('');
