@@ -1,0 +1,18 @@
+{
+  "id": "/panel/",
+  "name": "JAB · Gestión del taller",
+  "short_name": "JAB Taller",
+  "start_url": "/panel/",
+  "scope": "/panel/",
+  "display": "standalone",
+  "background_color": "#f2f5f4",
+  "theme_color": "#00776e",
+  "icons": [
+    {
+      "src": "../assets/jab.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

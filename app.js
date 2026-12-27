@@ -140,12 +140,12 @@ const colors={'Aqua':'#00afa8','Blanco':'#fff','Negro':'#1b1d20','Rosa':'#ee8eac
 let order=[];
 try{const old=JSON.parse(localStorage.getItem('jab.cart.v1'));if(Array.isArray(old))order=old.filter(p=>p&&Number.isInteger(p.id)&&p.id>=0&&p.id<=9999&&Number.isInteger(p.qty)&&p.qty>0&&p.qty<=999&&Object.hasOwn(colors,p.color)&&typeof p.detail==='string')}catch{}
 function sync(){try{localStorage.setItem('jab.cart.v1',JSON.stringify(order))}catch{}$$('[data-count]').forEach(n=>n.textContent=order.reduce((sum,p)=>sum+p.qty,0))}
-let selectedCategory='Todos';
+let selectedCategory='Todos', catalogQuery='';
 const catalogPrice=v=>new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS',maximumFractionDigits:2}).format(v);
 function listing(cat){
  selectedCategory=cat;
- $('.filters').innerHTML=['Todos','Decoración','Escritorio','Souvenirs','Personalizado'].map(c=>'<button aria-pressed="'+(cat===c)+'" data-cat="'+c+'">'+c+'</button>').join('');
- $('.cards').innerHTML=products.map(([name,img,group,desc,price],id)=>id===4||cat!=='Todos'&&cat!==group?'':'<button class="product" data-product="'+id+'"><figure>'+(img?'<img src="../assets/'+img+'.webp" width="612" height="612" loading="lazy" decoding="async" alt="">':'<span>3D360 · A pedido</span>')+'</figure><h3>'+safe(name)+'</h3><p>'+safe(desc)+'</p>'+(price==null?'':'<p>Desde '+safe(catalogPrice(price))+'</p>')+'<span>Personalizar</span></button>').join('')||'<p>No hay productos publicados en esta categoría.</p>';
+ $('.filters').innerHTML=['Todos',...new Set(['Decoración','Escritorio','Souvenirs','Personalizado',...products.filter(Boolean).map(p=>p[2])])].map(c=>'<button aria-pressed="'+(cat===c)+'" data-cat="'+safe(c)+'">'+safe(c)+'</button>').join('');
+ $('.cards').innerHTML=products.map(([name,img,group,desc,price],id)=>id===4||(cat!=='Todos'&&cat!==group)||!(name+' '+desc+' '+group).toLowerCase().includes(catalogQuery)?'':'<button class="product" data-product="'+id+'"><figure>'+(img?'<img src="../assets/'+img+'.webp" width="612" height="612" loading="lazy" decoding="async" alt="">':'<span>3D360 · A pedido</span>')+'</figure><h3>'+safe(name)+'</h3><p>'+safe(desc)+'</p>'+(price==null?'':'<p>Desde '+safe(catalogPrice(price))+'</p>')+'<span>Personalizar</span></button>').join('')||'<p>No hay productos publicados en esta categoría.</p>';
 }
 async function refreshCatalog(){
  try{
@@ -187,7 +187,7 @@ function follow(value=''){
  show('Consultar por WhatsApp','<form id="follow"><label>Orden o modelo de equipo<input name="ticket" required maxlength="90" pattern=".*\\S.*" value="'+safe(value)+'"></label><button class="btn solid">Revisar consulta</button></form>');
  $('#follow').onsubmit=e=>{e.preventDefault();const v=e.target.ticket.value.trim();review('Hola Juan, ¿me dirías en qué estado está la reparación? Mi referencia es '+v+'.',()=>follow(v),false)}
 }
-if(brand==='print'){listing('Todos');sync();refreshCatalog()}
+if(brand==='print'){listing('Todos');sync();refreshCatalog();$('#catalogSearch').addEventListener('input',e=>{catalogQuery=e.target.value.trim().toLowerCase();listing(selectedCategory)});}
 if(brand==='tech')$('#options').innerHTML=services.map(([symbol,name,desc],i)=>'<details name="servicios" '+(i===0?'open':'')+'><summary>'+icon(symbol)+name+'</summary><p>'+desc+'</p><button class="textLink" data-service="'+i+'">Consultar por este servicio</button></details>').join('');
 document.addEventListener('click',e=>{
  const el=e.target.closest('button,a');if(!el)return;
