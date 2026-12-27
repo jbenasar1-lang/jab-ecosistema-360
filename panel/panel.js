@@ -397,27 +397,44 @@ $('#export').onclick=()=>{
 };
 
 
-const catalogFields='id,nombre,descripcion,categoria,imagen,precio_ars,activo';
+const catalogPhotoBase=host+'/storage/v1/object/public/jab-catalogo/';
+const validPhoto=p=>typeof p==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$/.test(p);
+async function uploadCatalogPhoto(file){
+ if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>20*1024*1024)throw Error('Elegí JPG, PNG o WebP de hasta 20 MB.');
+ const bitmap=await createImageBitmap(file);let blob;
+ try{
+  const scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height));
+  const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+  const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+  blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.85));
+ }finally{bitmap.close()}
+ if(!blob||blob.size>2097152)throw Error('La foto supera 2 MB después de reducirla.');
+ const path=uid()+'.jpg',c=cycle;
+ const response=await fetch(host+'/storage/v1/object/jab-catalogo/'+path,{method:'POST',headers:{apikey:apiKey,Authorization:'Bearer '+session.access_token,'Content-Type':'image/jpeg','x-upsert':'false'},body:blob,signal:AbortSignal.timeout(30000),credentials:'omit'});
+ if(!response.ok||cycle!==c)throw Error('No se pudo subir la foto. Comprobá la conexión y la sesión.');
+ return path;
+}
+const catalogFields='id,nombre,descripcion,categoria,imagen,foto_path,precio_ars,activo';
 async function loadCatalog(){const result=[];for(let offset=0;;offset+=500){const batch=await api('jab_catalogo?select='+catalogFields+'&order=id.asc&limit=500&offset='+offset);if(!Array.isArray(batch))throw Error();result.push(...batch);if(batch.length<500)return result}}
 async function catalogManage(){
  if(demo){openDialog('Catálogo 3D360','<p>El catálogo real se administra iniciando sesión. En la demostración no se modifica información.</p>');return}
  try{
   const items=await loadCatalog();
-  openDialog('Catálogo 3D360','<button class="primary" id="catalogNew">Agregar producto</button><p class="small">Editá textos, precio base y visibilidad. Los precios son opcionales.</p>'+items.map((v,i)=>'<button class="ticket" data-catalog-row="'+i+'"><strong>'+esc(v.nombre)+'</strong><p>'+esc(v.categoria)+' · '+esc(money(v.precio_ars))+' · '+(v.activo?'Publicado':'Oculto')+'</p></button>').join(''));
+  openDialog('Catálogo 3D360','<button class="primary" id="catalogNew">Agregar producto</button><p class="small">Editá textos, fotos reales, precio base y visibilidad. Los precios son opcionales.</p>'+items.map((v,i)=>'<button class="ticket" data-catalog-row="'+i+'"><strong>'+esc(v.nombre)+'</strong><p>'+esc(v.categoria)+' · '+esc(money(v.precio_ars))+' · '+(v.activo?'Publicado':'Oculto')+'</p></button>').join(''));
   $('#catalogNew').onclick=()=>catalogEdit();dlg.querySelectorAll('[data-catalog-row]').forEach(b=>b.onclick=()=>catalogEdit(items[+b.dataset.catalogRow]));
  }catch{openDialog('Catálogo 3D360','<p>No pudimos cargar el catálogo. Reintentá.</p>')}
 }
 function catalogEdit(v){
  const r=v||{nombre:'',descripcion:'',categoria:'Personalizado',imagen:null,precio_ars:null,activo:true};
- openDialog(v?'Editar producto':'Nuevo producto','<form id="catalogForm" class="record"><label>Nombre<input required minlength="2" maxlength="90" name="nombre" value="'+esc(r.nombre)+'"></label><label>Descripción<textarea maxlength="350" name="descripcion">'+esc(r.descripcion)+'</textarea></label><label>Categoría<select name="categoria">'+options(['Decoración','Escritorio','Souvenirs','Personalizado'],r.categoria)+'</select></label><label>Imagen<select name="imagen"><option value="">Sin imagen</option>'+options(['florero','soporte','llavero','organizador'],r.imagen)+'</select></label><label>Precio base (ARS)<input type="number" min="0" max="9999999999.99" step=".01" name="precio" value="'+esc(r.precio_ars)+'"></label><label><input type="checkbox" name="activo" '+(r.activo?'checked':'')+'> Publicado</label><p class="small">Solo elegí una imagen existente si corresponde al producto. Ocultar conserva la ficha.</p><div class="error" id="catalogError" hidden></div><button class="primary" id="catalogSave">Guardar producto</button></form>');
- const form=$('#catalogForm'),f=form.elements;
+ openDialog(v?'Editar producto':'Nuevo producto','<form id="catalogForm" class="record"><label>Nombre<input required minlength="2" maxlength="90" name="nombre" value="'+esc(r.nombre)+'"></label><label>Descripción<textarea maxlength="350" name="descripcion">'+esc(r.descripcion)+'</textarea></label><label>Categoría<select name="categoria">'+options(['Decoración','Escritorio','Souvenirs','Personalizado'],r.categoria)+'</select></label><label>Imagen ilustrativa (opcional)<select name="imagen"><option value="">Sin imagen</option>'+options(['florero','soporte','llavero','organizador'],r.imagen)+'</select></label>'+(validPhoto(r.foto_path)?'<img src="'+esc(catalogPhotoBase+r.foto_path)+'" alt="Foto actual" width="180" loading="lazy"><label><input type="checkbox" name="quitarFoto"> Quitar foto actual</label>':'')+'<label>Subir foto real<input name="foto" type="file" accept="image/jpeg,image/png,image/webp"></label><p class="small">JPG, PNG o WebP. Se reduce a 1600 px y se publica con la ficha. No subas información privada.</p><label>Precio base (ARS)<input type="number" min="0" max="9999999999.99" step=".01" name="precio" value="'+esc(r.precio_ars)+'"></label><label><input type="checkbox" name="activo" '+(r.activo?'checked':'')+'> Publicado</label><p class="small">Solo elegí una imagen existente si corresponde al producto. Ocultar conserva la ficha.</p><div class="error" id="catalogError" hidden></div><button class="primary" id="catalogSave">Guardar producto</button></form>');
+ const form=$('#catalogForm'),f=form.elements;let uploadedFile=null,uploadedPath=null;
  form.oninput=()=>editing=true;
  form.onsubmit=async e=>{
   e.preventDefault();if(saving||demo||!session)return;
   const doc={nombre:f.nombre.value.trim(),descripcion:f.descripcion.value.trim(),categoria:f.categoria.value,imagen:f.imagen.value||null,precio_ars:f.precio.value===''?null:Number(f.precio.value),activo:f.activo.checked};
   saving=true;$('#catalogSave').disabled=true;
-  try{const result=await api('jab_catalogo'+(v?'?id=eq.'+v.id:''),{method:v?'PATCH':'POST',body:doc,prefer:'return=representation'});if(!Array.isArray(result)||result.length!==1)throw Error();editing=false;await catalogManage()}
-  catch{notice('#catalogError','No se pudo guardar. Revisá los datos y reintentá.')}
+  try{doc.foto_path=f.quitarFoto?.checked?null:(r.foto_path||null);const file=f.foto.files[0];if(file){if(uploadedFile!==file){uploadedPath=await uploadCatalogPhoto(file);uploadedFile=file}doc.foto_path=uploadedPath}const result=await api('jab_catalogo'+(v?'?id=eq.'+v.id:''),{method:v?'PATCH':'POST',body:doc,prefer:'return=representation'});if(!Array.isArray(result)||result.length!==1)throw Error();editing=false;await catalogManage()}
+  catch(e){notice('#catalogError',e instanceof Error&&e.message!=='Solicitud rechazada'&&e.message!=='Failed to fetch'&&e.message?e.message:'No se pudo guardar. Revisá los datos y reintentá.')}
   finally{saving=false;if($('#catalogSave'))$('#catalogSave').disabled=false}
  };
 }
@@ -428,8 +445,8 @@ function quotePrint(r){
 window.addEventListener('afterprint',()=>document.body.classList.remove('printing-quote'));
 async function backupAll(){
  if(demo||!session){openDialog('Copia de seguridad','<p>Ingresá con tu cuenta para exportar tus datos reales.</p>');return}
- openDialog('Copia de seguridad','<p>Descargá un archivo JSON con solicitudes, datos de clientes, notas internas, catálogo, caja, costos, inventario e historial de stock. Guardalo en un lugar privado. No es una copia automática del servidor.</p><button class="primary" id="backupDownload">Descargar respaldo privado</button><div id="backupMsg" class="error" hidden></div>');
- $('#backupDownload').onclick=async()=>{const b=$('#backupDownload');b.disabled=true;try{const [p,t,catalogo,gestion]=await Promise.all([loadArea('p'),loadArea('t'),loadCatalog(),window.jabExportManagement()]);const url=URL.createObjectURL(new Blob([JSON.stringify({version:3,fecha:new Date().toISOString(),pedidos:p,consultas:t,catalogo,...gestion},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='JAB-respaldo-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);notice('#backupMsg','Archivo generado.',true)}catch{notice('#backupMsg','No se pudo completar la descarga.')}finally{b.disabled=false}};
+ openDialog('Copia de seguridad','<p>Descargá un archivo JSON con solicitudes, datos de clientes, notas internas, catálogo (incluye referencias a fotos), caja, costos, inventario, consumos e historial de stock. Guardalo en un lugar privado. No es una copia automática del servidor.</p><button class="primary" id="backupDownload">Descargar respaldo privado</button><div id="backupMsg" class="error" hidden></div>');
+ $('#backupDownload').onclick=async()=>{const b=$('#backupDownload');b.disabled=true;try{const [p,t,catalogo,gestion]=await Promise.all([loadArea('p'),loadArea('t'),loadCatalog(),window.jabExportManagement()]);const url=URL.createObjectURL(new Blob([JSON.stringify({version:4,fecha:new Date().toISOString(),pedidos:p,consultas:t,catalogo,...gestion},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='JAB-respaldo-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);notice('#backupMsg','Archivo generado.',true)}catch{notice('#backupMsg','No se pudo completar la descarga.')}finally{b.disabled=false}};
 }
 function costTool(){
  openDialog('Calculadora 3D360','<form id="costForm" class="record"><label>Gramos totales de filamento<input type="number" min="0" step=".01" name="g" required></label><label>Precio por kg (ARS)<input type="number" min="0" step=".01" name="kg" required></label><label>Horas de impresión (totales)<input type="number" min="0" step=".01" name="h" required></label><label>Costo por hora (máquina y energía)<input type="number" min="0" step=".01" name="hr" required></label><label>Mano de obra, empaque y otros costos (total)<input type="number" min="0" step=".01" name="other" value="0" required></label><label>Unidades<input type="number" min="1" step="1" name="qty" value="1" required></label><label>Margen bruto deseado (%)<input type="number" min="0" max="95" step=".1" name="margin" value="30" required></label><button class="primary">Calcular</button><div id="costResult" aria-live="polite"></div></form>');
@@ -465,7 +482,7 @@ handleRecoveryCallback();
  }
  function renderList(kind){
   const cash=kind==='cash', items=records[kind];
-  openDialog(titles[kind],'<div class="managementTools"><button class="primary" id="jabAdd">'+(cash?'Registrar movimiento':'Agregar insumo')+'</button><label>Emprendimiento<select id="jabArea">'+opts({'':'Todos',...areas},'')+'</select></label>'+(cash?'<label>Mes<input id="jabMonth" type="month" value="'+dayKey().slice(0,7)+'"></label>':'<label>Buscar insumo<input id="jabSearch" type="search" placeholder="Nombre"></label><label><input id="jabArchived" type="checkbox"> Mostrar archivados</label>')+'</div><div id="jabMetrics" class="managementMetrics"></div><div id="jabRows" class="managementRows"></div><p class="small">'+(cash?'Caja real: anotá cobros y pagos efectivos. No cuenta presupuestos ni mide por sí sola la ganancia contable.':'Stock de control manual. Actualizá las existencias reales después de cada compra o consumo. Los mínimos indican necesidades de reposición.')+'</p>');
+  openDialog(titles[kind],'<div class="managementTools"><button class="primary" id="jabAdd">'+(cash?'Registrar movimiento':'Agregar insumo')+'</button><label>Emprendimiento<select id="jabArea">'+opts({'':'Todos',...areas},'')+'</select></label>'+(cash?'<label>Mes<input id="jabMonth" type="month" value="'+dayKey().slice(0,7)+'"></label>':'<label>Buscar insumo<input id="jabSearch" type="search" placeholder="Nombre"></label><label><input id="jabArchived" type="checkbox"> Mostrar archivados</label>')+'</div><div id="jabMetrics" class="managementMetrics"></div><div id="jabRows" class="managementRows"></div><p class="small">'+(cash?'Caja real: anotá cobros y pagos efectivos. No cuenta presupuestos ni mide por sí sola la ganancia contable.':'Registrá reposiciones desde cada insumo y consumos desde Finanzas del trabajo. El stock y el costo se actualizan juntos. Usá la edición manual solo para ajustes de inventario.')+'</p>');
   const refresh=()=>{
    const area=$('#jabArea').value;
    const shown=items.filter(r=>(!area||r.area===area)&&(cash?(!$('#jabMonth').value||r.fecha.startsWith($('#jabMonth').value)):($('#jabArchived').checked||r.activo)&&r.nombre.toLowerCase().includes($('#jabSearch').value.trim().toLowerCase())));
@@ -495,7 +512,7 @@ handleRecoveryCallback();
     if(current&&!choices[current]&&area===r.area)choices[current]='Trabajo vinculado · '+current.slice(0,8);
     $('#jabLinked').innerHTML=opts(choices,current);};
    renderLinks();f.elements.area.onchange=()=>{current='';renderLinks();editing=true};
-  }else if(r.id){const b=document.createElement('button');b.type='button';b.className='border';b.textContent='Historial de existencias';b.onclick=()=>{if(!editing||confirm('¿Descartar cambios?'))window.jabFinance.history(r)};f.append(b)}
+  }else if(r.id){const b=document.createElement('button');b.type='button';b.className='border';b.textContent='Historial de existencias';b.onclick=()=>{if(!editing||confirm('¿Descartar cambios?'))window.jabFinance.history(r)};f.append(b);if(r.activo){const add=document.createElement('button');add.type='button';add.className='primary';add.textContent='Registrar reposición de stock';add.onclick=()=>{if(!editing||confirm('¿Descartar cambios?'))window.jabFinance.replenish(r,()=>open('stock'))};f.append(add)}}
   f.oninput=()=>editing=true;$('#jabBack').onclick=()=>{if(!editing||confirm('¿Descartar cambios?')){editing=false;renderList(kind)}};
   f.onsubmit=async e=>{
    e.preventDefault();if(saving)return;
@@ -504,7 +521,9 @@ handleRecoveryCallback();
    if(!(cash?body.concepto:body.nombre)){notice('#jabSaveError','Completá el nombre o concepto.');return}
    const c=cycle; saving=true;$('#jabSave').disabled=true;
    try{
-    const result=await api(tables[kind]+(r.id?'?id=eq.'+encodeURIComponent(r.id):''),{method:r.id?'PATCH':'POST',body,prefer:'return=representation'});
+    if(!cash&&r.id&&Number(r.stock)===body.stock)delete body.stock;
+    const guard=!cash&&r.id&&'stock' in body?'&stock=eq.'+encodeURIComponent(r.stock):'';
+    const result=await api(tables[kind]+(r.id?'?id=eq.'+encodeURIComponent(r.id)+guard:''),{method:r.id?'PATCH':'POST',body,prefer:'return=representation'});
     if(!Array.isArray(result)||result.length!==1)throw Error();if(c!==cycle)return;
     if(r.id)records[kind]=records[kind].map(v=>v.id===r.id?result[0]:v);else records[kind]=[result[0],...records[kind]];
     editing=false;renderList(kind);say('Guardado correctamente')
@@ -520,10 +539,11 @@ handleRecoveryCallback();
 const getAll=async (table,fields,order)=>{const out=[];for(let offset=0;;offset+=500){const v=await api(table+'?select='+fields+'&order='+order+'&limit=500&offset='+offset);if(!Array.isArray(v))throw Error();out.push(...v);if(v.length<500)return out}};
 const cashFields='id,area,fecha,tipo,concepto,importe,referencia,pedido_codigo,consulta_codigo';
 const costFields='id,pedido_codigo,consulta_codigo,fecha,concepto,importe';
-const stockFields='id,area,nombre,unidad,stock,minimo,activo';
+const stockFields='id,area,nombre,unidad,stock,minimo,activo,costo_unitario';
 const readCash=()=>getAll('jab_caja',cashFields,'fecha.desc,id.asc');
 const readCosts=()=>getAll('jab_costos',costFields,'fecha.desc,id.asc');
 const readStock=()=>getAll('jab_inventario',stockFields,'nombre.asc,id.asc');
+const readOperations=()=>getAll('jab_stock_operaciones','id,insumo_id,tipo,cantidad,costo_unitario,nombre,unidad,pedido_codigo,consulta_codigo,costo_id,creado','creado.desc,id.asc');
 const readHistory=()=>getAll('jab_stock_historial','id,insumo_id,fecha,anterior,nuevo','fecha.desc,id.asc');
 const brands={p:'3D360',t:'Tecnología 360'};
 const select=(choices,value='')=>Object.entries(choices).map(([k,v])=>'<option value="'+esc(k)+'"'+(k===value?' selected':'')+'>'+esc(v)+'</option>').join('');
@@ -546,7 +566,7 @@ async function dataDialog(title, fn){
  openDialog(title,'<p id="financeWait" role="status">Cargando información…</p>');
  try{
   let data;
-  if(demo)data=demoData();else{const [p,t,caja,costos,stock]=await Promise.all([loadArea('p'),loadArea('t'),readCash(),readCosts(),readStock()]);data={jobs:[...p,...t],caja,costos,stock}}
+  if(demo)data=demoData();else{const [p,t,caja,costos,stock,operaciones]=await Promise.all([loadArea('p'),loadArea('t'),readCash(),readCosts(),readStock(),readOperations()]);data={jobs:[...p,...t],caja,costos,stock,operaciones}}
   if(c===cycle&&seq===taskSeq&&$('#financeWait'))fn(data);
  }catch{if(c===cycle&&seq===taskSeq&&$('#financeWait'))openDialog(title,'<p>No se pudieron cargar todos los datos. Reintentá desde el menú.</p>')}
 }
@@ -580,11 +600,27 @@ function workView(r,data){
  const title='Finanzas · #'+displayCode(r);
  const rate=t.margin!==null&&t.quoted>0?' · '+(100*t.margin/t.quoted).toFixed(1)+'%':'';
  openDialog(title,'<p><strong>'+esc(r.nombre)+'</strong> · '+esc(brands[r.area])+' · '+esc(r.estado)+'</p>'+metrics([['Presupuesto',t.quoted===null?'Sin cotizar':m(t.quoted)],['Cobrado',m(t.collected)],['Saldo presupuesto',t.balance===null?'Sin cotizar':m(t.balance)],['Pagos asociados',m(t.paid)],['Costos imputados',t.costs.length?m(t.cost):'Sin cargar'],['Margen estimado',t.margin===null?'Sin calcular':m(t.margin)+esc(rate)]])+
- (demo?'<p class="small">Demostración: no se guardan movimientos.</p>':'<div class="finActions"><button class="primary" id="finCollect">Registrar cobro / anticipo</button><button class="border" id="finPay">Registrar pago</button><button class="border" id="finCost">Imputar costo</button></div>')+'<h3>Movimientos vinculados</h3><div class="managementRows">'+(t.cash.map((v,i)=>'<button class="ticket managementTicket" data-fin-cash="'+i+'"><strong>'+esc(v.concepto||v.tipo)+'</strong><span>'+esc(v.fecha)+' · '+(v.tipo==='ingreso'?'+ ':'− ')+m(cents(v.importe))+'</span></button>').join('')||'<p>Sin movimientos vinculados.</p>')+'</div><h3>Costos imputados</h3><div class="managementRows">'+(t.costs.map((v,i)=>'<button class="ticket managementTicket" data-fin-cost="'+i+'"><strong>'+esc(v.concepto)+'</strong><span>'+esc(v.fecha)+' · '+m(cents(v.importe))+'</span></button>').join('')||'<p>Sin costos cargados.</p>')+'</div><p class="small">Registrá el pago en caja cuando salga dinero. Imputá el costo del trabajo una sola vez (material, mano de obra, repuesto, etc.). No se suman pagos y costos entre sí para calcular el margen.</p><button class="border" id="finReturn">Volver al dashboard</button><button class="border" id="finJobDetail">Abrir solicitud</button>');
+ (demo?'<p class="small">Demostración: no se guardan movimientos.</p>':'<div class="finActions"><button class="primary" id="finCollect">Registrar cobro / anticipo</button><button class="border" id="finPay">Registrar pago</button><button class="border" id="finCost">Imputar costo</button><button class="primary" id="finConsume">Registrar consumo de insumo</button></div>')+'<h3>Movimientos vinculados</h3><div class="managementRows">'+(t.cash.map((v,i)=>'<button class="ticket managementTicket" data-fin-cash="'+i+'"><strong>'+esc(v.concepto||v.tipo)+'</strong><span>'+esc(v.fecha)+' · '+(v.tipo==='ingreso'?'+ ':'− ')+m(cents(v.importe))+'</span></button>').join('')||'<p>Sin movimientos vinculados.</p>')+'</div><h3>Costos imputados</h3><div class="managementRows">'+(t.costs.map((v,i)=>'<button class="ticket managementTicket" data-fin-cost="'+i+'"><strong>'+esc(v.concepto)+'</strong><span>'+esc(v.fecha)+' · '+m(cents(v.importe))+'</span></button>').join('')||'<p>Sin costos cargados.</p>')+'</div><h3>Consumos de inventario</h3>'+((data.operaciones||[]).filter(v=>match(v,r)).map(v=>'<p>'+esc(v.nombre)+' · '+esc(v.cantidad)+' '+esc(v.unidad)+' · '+esc(money(Number(v.cantidad)*Number(v.costo_unitario)))+'</p>').join('')||'<p class="small">Sin consumos registrados.</p>')+'<p class="small">Registrá el pago en caja cuando salga dinero. Imputá el costo del trabajo una sola vez (material, mano de obra, repuesto, etc.). No se suman pagos y costos entre sí para calcular el margen.</p><button class="border" id="finReturn">Volver al dashboard</button><button class="border" id="finJobDetail">Abrir solicitud</button>');
  $('#finReturn').onclick=()=>dashboard(data);$('#finJobDetail').onclick=()=>edit(r);
- if(!demo){$('#finCollect').onclick=()=>record(r,data,'ingreso');$('#finPay').onclick=()=>record(r,data,'egreso');$('#finCost').onclick=()=>record(r,data,'cost');
+ if(!demo){$('#finCollect').onclick=()=>record(r,data,'ingreso');$('#finPay').onclick=()=>record(r,data,'egreso');$('#finCost').onclick=()=>record(r,data,'cost');$('#finConsume').onclick=()=>stockMovement(r,data.stock.filter(v=>v.activo&&v.area===r.area),()=>window.jabFinance.work(r));
  dlg.querySelectorAll('[data-fin-cash]').forEach(b=>b.onclick=()=>record(r,data,t.cash[+b.dataset.finCash].tipo,t.cash[+b.dataset.finCash]));
- dlg.querySelectorAll('[data-fin-cost]').forEach(b=>b.onclick=()=>record(r,data,'cost',t.costs[+b.dataset.finCost]));}
+ dlg.querySelectorAll('[data-fin-cost]').forEach(b=>{const item=t.costs[+b.dataset.finCost];if((data.operaciones||[]).some(v=>v.costo_id===item.id)){b.disabled=true;b.title='Costo generado por consumo de stock'}else b.onclick=()=>record(r,data,'cost',item)});}
+}
+function stockMovement(job,items,back){
+ const operationId=uid(),type=job?'consumo':'reposicion';
+ if(!items.length){openDialog('Registrar consumo','<p>No hay insumos activos para esta marca. Agregalos primero en Inventario.</p><button class="border" id="moveBack">Volver</button>');$('#moveBack').onclick=back;return}
+ openDialog(job?'Registrar consumo de insumo':'Registrar reposición','<form id="moveForm" class="record"><label>Insumo<select name="insumo">'+items.map(v=>'<option value="'+esc(v.id)+'">'+esc(v.nombre)+' · '+esc(v.stock)+' '+esc(v.unidad)+'</option>').join('')+'</select></label><label>Cantidad<input name="cantidad" type="number" required min=".001" max="99999999999" step=".001"></label><p id="moveInfo" class="small"></p><p class="small">'+(job?'Se descuenta el stock y se imputa el costo en este trabajo. No vuelvas a cargar el mismo material manualmente.':'Se suman las existencias. El pago de la compra se registra aparte en Caja.')+'</p><div class="error" id="moveError" hidden></div><button class="primary" id="moveSave">Confirmar '+type+'</button><button class="border" type="button" id="moveBack">Volver</button></form>');
+ const f=$('#moveForm');const show=()=>{const v=items.find(x=>x.id===f.elements.insumo.value);$('#moveInfo').textContent='Stock: '+v.stock+' '+v.unidad+' · '+money(v.costo_unitario)+' por '+v.unidad+' · '+(job?'Costo estimado: '+money(Number(f.elements.cantidad.value||0)*Number(v.costo_unitario)):'Entrada de stock')};
+ f.oninput=()=>{editing=true;show()};show();$('#moveBack').onclick=()=>{if(!editing||confirm('¿Descartar cambios?'))back()};
+ let pending=null;
+ f.onsubmit=async e=>{e.preventDefault();if(saving||demo)return;const selected=items.find(x=>x.id===f.elements.insumo.value),qty=Number(f.elements.cantidad.value);if(!pending&&job&&qty>Number(selected.stock)){notice('#moveError','Stock insuficiente. Revisá existencias.');return}
+  const body={p_id:operationId,p_insumo:selected.id,p_tipo:type,p_cantidad:qty,p_pedido:job?.area==='p'?job.codigo:null,p_consulta:job?.area==='t'?job.codigo:null};
+  if(pending&&JSON.stringify(pending)!==JSON.stringify(body)){notice('#moveError','Reintentá con los mismos datos para evitar un duplicado.');return}
+  pending=body;saving=true;$('#moveSave').disabled=true;const c=cycle;
+  try{const id=await api('rpc/jab_movimiento_stock',{method:'POST',body});if(id!==operationId)throw Error();if(c!==cycle)return;editing=false;say('Inventario actualizado');back()}
+  catch(e){if(c===cycle){if(e.status&&e.status<500){pending=null;notice('#moveError','No se registró. Revisá stock, cantidad y permisos.')}else notice('#moveError','No se confirmó. Reintentá con los mismos datos sin cerrar esta ficha: no se duplica.')}}
+  finally{if(c===cycle){saving=false;if($('#moveSave'))$('#moveSave').disabled=false}}
+ };
 }
 function record(r,data,kind,old={}){
  const cost=kind==='cost';
@@ -611,7 +647,8 @@ window.jabFinance={
  dashboard:()=>dataDialog('Dashboard financiero',dashboard),
  work:r=>dataDialog('Finanzas del trabajo',d=>workView(d.jobs.find(v=>v.codigo===r.codigo&&v.area===r.area)||r,d)),
  alerts:()=>dataDialog('Alertas y seguimiento',alerts),
- export:async()=>({costos:await readCosts(),historial_stock:await readHistory()}),
+ export:async()=>({costos:await readCosts(),historial_stock:await readHistory(),operaciones_stock:await readOperations()}),
+ replenish:(r,back)=>stockMovement(null,[r],back),
  history:async r=>{
   if(demo)return;
   const c=cycle;openDialog('Historial · '+r.nombre,'<p id="stockWait">Cargando historial…</p>');try{const list=(await readHistory()).filter(v=>v.insumo_id===r.id);if(c!==cycle||!$('#stockWait'))return;openDialog('Historial · '+r.nombre,list.map(v=>'<p>'+esc(new Date(v.fecha).toLocaleString('es-AR',{timeZone:zone}))+' · '+esc(v.anterior)+' → '+esc(v.nuevo)+' '+esc(r.unidad)+'</p>').join('')||'<p>Sin cambios registrados desde la activación del historial.</p>')}catch{if(c===cycle&&$('#stockWait'))openDialog('Historial','<p>No pudimos cargar el historial.</p>')}
