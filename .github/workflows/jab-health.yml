@@ -1,0 +1,60 @@
+name: JAB - Estado de las webs
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/jab-health.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jab-web-health
+  cancel-in-progress: false
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Comprobar disponibilidad y configuración básica
+        shell: bash
+        run: |
+          set -euo pipefail
+          fail=0
+          temp="$(mktemp -d)"
+          trap 'rm -rf -- "$temp"' EXIT
+          for path in / /3d360/ /tecnologia360/ /panel/ /robots.txt /sitemap.xml; do
+            if curl --silent --show-error --fail --retry 3 --retry-delay 5 --retry-all-errors --connect-timeout 10 --max-time 25 -D "$temp/headers" -o "$temp/body" "https://benasar.com.ar$path"; then
+              echo "Disponible: $path"
+              case "$path" in
+                /panel/)
+                  if ! grep -Eiq '^x-robots-tag:.*noindex' "$temp/headers"; then
+                    echo "::error::Panel sin cabecera noindex"; fail=1
+                  fi
+                  ;;
+                /sitemap.xml)
+                  for page in 'https://benasar.com.ar/' 'https://benasar.com.ar/3d360/' 'https://benasar.com.ar/tecnologia360/'; do
+                    if ! grep -Fq "<loc>$page</loc>" "$temp/body"; then
+                      echo "::error::Falta $page en el sitemap"; fail=1
+                    fi
+                  done
+                  if grep -Fq '/panel/' "$temp/body"; then
+                    echo "::error::El panel privado figura en sitemap"; fail=1
+                  fi
+                  ;;
+                /robots.txt)
+                  if ! grep -Fq 'Sitemap: https://benasar.com.ar/sitemap.xml' "$temp/body"; then
+                    echo "::error::Sitemap no declarado en robots.txt"; fail=1
+                  fi
+                  ;;
+              esac
+            else
+              echo "::error::No disponible: $path"; fail=1
+            fi
+          done
+          exit "$fail"
