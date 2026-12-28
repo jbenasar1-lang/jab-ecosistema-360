@@ -446,10 +446,34 @@ function quotePrint(r){
  $('#quotePrint').onclick=()=>{document.body.classList.add('printing-quote');window.print()};
 }
 window.addEventListener('afterprint',()=>document.body.classList.remove('printing-quote'));
+async function loadNotificationHistory(){
+ const out=[];let offset=0;
+ for(;;){
+  const batch=await api('jab_notificaciones?select=id,evento,referencia,remitente,destinatario,asunto,estado,creado,intento,resultado&order=creado.desc,id.asc&limit=500&offset='+offset);
+  if(!Array.isArray(batch))throw Error();
+  out.push(...batch);offset+=batch.length;if(batch.length<500)return out;
+ }
+}
+async function integrationStatus(){
+ if(demo||!session){openDialog('Estado del ecosistema','<p>Iniciá sesión para revisar el estado real de las automatizaciones. La demostración no consulta datos privados.</p>');return}
+ const c=cycle;
+ openDialog('Estado del ecosistema','<p id="integrationWait" role="status">Consultando Supabase…</p>');
+ try{
+  const x=await api('rpc/jab_estado_integraciones',{method:'POST',body:{}});
+  if(c!==cycle||!$('#integrationWait'))return;
+  const stamp=v=>v?new Date(v).toLocaleString('es-AR',{timeZone:'America/Argentina/Buenos_Aires'}):'Aún sin ejecución registrada';
+  const names={'jab-correo-procesar':'Envío de avisos (cada minuto)','jab-correo-resumen':'Resumen diario (9:00)'};
+  const jobs=(x.procesos||[]).map(j=>{const limit=j.nombre==='jab-correo-procesar'?5*60000:26*3600000;const age=j.ultimo_exito?Date.now()-Date.parse(j.ultimo_exito):null;const status=!j.activo?'Desactivado':j.ultimo_estado==='failed'?'Última ejecución fallida':age===null?'Programado; sin ejecución registrada':age>limit?'Revisar: ejecución atrasada':'Activo';return '<p><strong>'+esc(names[j.nombre]||j.nombre)+'</strong><br>'+esc(status)+' · Último éxito: '+esc(stamp(j.ultimo_exito))+'</p>'}).join('');
+  const counts=Object.entries(x.notificaciones||{}).map(([k,v])=>'<p>'+esc(k)+': <strong>'+esc(String(v))+'</strong></p>').join('');
+  openDialog('Estado del ecosistema','<p><strong>Conexión con Supabase:</strong> disponible</p><p><strong>Correo:</strong> '+(x.correo_configurado?'configurado':'requiere configuración')+'</p><h3>Automatizaciones</h3>'+(jobs||'<p>No hay procesos registrados.</p>')+'<h3>Registro de avisos</h3>'+(counts||'<p>Sin avisos registrados.</p>')+'<h3>Respaldos</h3><p>Podés descargar una copia privada de los datos del panel. La copia automática de Servidor360 es externa y no se verifica desde este sitio.</p><div class="btnRow"><button class="border" id="integrationRefresh">Actualizar</button><button class="primary" id="integrationBackup">Exportar copia</button></div><p class="small">Última consulta: '+esc(stamp(x.consultado))+'</p>');
+  $('#integrationRefresh').onclick=integrationStatus;$('#integrationBackup').onclick=backupAll;
+ }catch{if(c===cycle&&$('#integrationWait'))openDialog('Estado del ecosistema','<p>No se pudo consultar el estado real. Reintentá desde el menú.</p>')}
+}
+if($('#integrationStatus'))$('#integrationStatus').onclick=integrationStatus;
 async function backupAll(){
  if(demo||!session){openDialog('Copia de seguridad','<p>Ingresá con tu cuenta para exportar tus datos reales.</p>');return}
- openDialog('Copia de seguridad','<p>Descargá un archivo JSON con solicitudes, datos de clientes, notas internas, catálogo (incluye referencias a fotos), caja, costos, inventario, consumos e historial de stock. Guardalo en un lugar privado. No es una copia automática del servidor.</p><button class="primary" id="backupDownload">Descargar respaldo privado</button><div id="backupMsg" class="error" hidden></div>');
- $('#backupDownload').onclick=async()=>{const b=$('#backupDownload');b.disabled=true;try{const [p,t,catalogo,gestion]=await Promise.all([loadArea('p'),loadArea('t'),loadCatalog(),window.jabExportManagement()]);const url=URL.createObjectURL(new Blob([JSON.stringify({version:4,fecha:new Date().toISOString(),pedidos:p,consultas:t,catalogo,...gestion},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='JAB-respaldo-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);notice('#backupMsg','Archivo generado.',true)}catch{notice('#backupMsg','No se pudo completar la descarga.')}finally{b.disabled=false}};
+ openDialog('Copia de seguridad','<p>Descargá un archivo JSON con solicitudes, datos de clientes, notas internas, catálogo (incluye referencias a fotos), caja, costos, inventario, consumos, historial de stock y registro de notificaciones (sin claves ni cuerpos de mensajes). No incluye los archivos de fotos. Guardalo en un lugar privado. No es una copia automática del servidor.</p><button class="primary" id="backupDownload">Descargar respaldo privado</button><div id="backupMsg" class="error" hidden></div>');
+ $('#backupDownload').onclick=async()=>{const b=$('#backupDownload');b.disabled=true;try{const [p,t,catalogo,gestion,notificaciones]=await Promise.all([loadArea('p'),loadArea('t'),loadCatalog(),window.jabExportManagement(),loadNotificationHistory()]);const url=URL.createObjectURL(new Blob([JSON.stringify({version:5,fecha:new Date().toISOString(),pedidos:p,consultas:t,catalogo,...gestion,notificaciones},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='JAB-respaldo-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);notice('#backupMsg','Archivo generado.',true)}catch{notice('#backupMsg','No se pudo completar la descarga.')}finally{b.disabled=false}};
 }
 function costTool(){
  openDialog('Calculadora 3D360','<form id="costForm" class="record"><label>Gramos totales de filamento<input type="number" min="0" step=".01" name="g" required></label><label>Precio por kg (ARS)<input type="number" min="0" step=".01" name="kg" required></label><label>Horas de impresión (totales)<input type="number" min="0" step=".01" name="h" required></label><label>Costo por hora (máquina y energía)<input type="number" min="0" step=".01" name="hr" required></label><label>Mano de obra, empaque y otros costos (total)<input type="number" min="0" step=".01" name="other" value="0" required></label><label>Unidades<input type="number" min="1" step="1" name="qty" value="1" required></label><label>Margen bruto deseado (%)<input type="number" min="0" max="95" step=".1" name="margin" value="30" required></label><button class="primary">Calcular</button><div id="costResult" aria-live="polite"></div></form>');
