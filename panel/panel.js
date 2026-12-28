@@ -262,7 +262,7 @@ setInterval(expiry,15000);document.addEventListener('visibilitychange',expiry);w
 async function loadArea(area){
  const out=[];let offset=0;
  while(true){
-  const batch=await api(tables[area]+'?select=codigo,creado,nombre,telefono,detalle,estado,notas_internas,actualizado,fecha_objetivo,presupuesto_ars,origen&order=creado.desc,codigo.asc&limit=500&offset='+offset);
+  const batch=await api(tables[area]+'?select=codigo,creado,nombre,telefono,detalle,estado,notas_internas,actualizado,fecha_objetivo,presupuesto_ars,origen,email_cliente,avisos_email&order=creado.desc,codigo.asc&limit=500&offset='+offset);
   if(!Array.isArray(batch))throw Error();
   out.push(...batch.map(r=>({...r,area})));offset+=batch.length;if(batch.length<500)break;
  }return out
@@ -345,6 +345,7 @@ function edit(original,client){
  const area=original?.area||(section==='t'?'t':'p'),code=original?.codigo||uid(),r=original||{nombre:client?.nombre||'',telefono:client?.telefono||'',detalle:'',estado:'Recibido',origen:'Taller'};
  const head=original?'<div>'+tag(r)+'<small class="small">Ingreso por '+esc(r.origen)+' · '+date(r.creado,true)+'</small><small class="small smallcode">'+esc(code)+'</small></div><div class="btnRow"><button class="border" id="copy">'+svg('copy')+'Copiar código</button>'+(demo?'<span class="small">Contacto desactivado en la demo</span>':'<a class="border" rel="noopener noreferrer" target="_blank" href="https://wa.me/'+waNumber(r.telefono)+'">WhatsApp</a>')+'</div>':'<div class="row"><label>Marca<select name="area"><option value="p" '+(area==='p'?'selected':'')+'>3D360</option><option value="t" '+(area==='t'?'selected':'')+'>Tecnología 360</option></select></label><label>Canal<select name="origen">'+options(['Taller','WhatsApp','Instagram','Teléfono'],'Taller')+'</select></label></div>';
  const fields='<div class="row"><label>Cliente<input name="nombre" required minlength="2" maxlength="80" autocomplete="off" value="'+esc(r.nombre)+'"></label><label>Teléfono<input name="telefono" required inputmode="tel" maxlength="24" autocomplete="off" value="'+esc(r.telefono)+'"></label></div>'+
+ '<label>Correo del cliente (opcional)<input name="email_cliente" type="email" maxlength="254" autocomplete="off" value="'+esc(r.email_cliente||'')+'"></label><label><span><input name="avisos_email" type="checkbox" '+(r.avisos_email?'checked':'')+'> El cliente confirmó este correo y acepta recibir avisos de este trabajo</span><small class="small">Solo se envían cambios de estado y presupuestos; no se incluyen notas internas.</small></label>'+
  '<label>Detalle de la solicitud<textarea name="detalle" required minlength="4" maxlength="5000" rows="5">'+esc(r.detalle)+'</textarea></label>'+
  '<label>Estado<select name="estado">'+options(steps[area],r.estado)+'</select><small class="small">El cliente puede consultar este estado con su código.</small></label>'+
  '<div class="row"><label>Fecha prevista<input name="fecha" type="date" value="'+esc(r.fecha_objetivo)+'"></label><label>Presupuesto en ARS<input name="importe" type="number" min="0" max="9999999999.99" step=".01" placeholder="Sin cotizar" value="'+esc(r.presupuesto_ars)+'"></label></div>'+
@@ -361,7 +362,9 @@ function edit(original,client){
  form.onsubmit=async e=>{
   e.preventDefault();if(saving)return;
   const a=original?.area||f.area.value,doc={nombre:f.nombre.value.trim(),telefono:f.telefono.value.replace(/[\s()+.-]/g,''),estado:f.estado.value,detalle:f.detalle.value.trim(),presupuesto_ars:f.importe.value===''?null:Number(f.importe.value),fecha_objetivo:f.fecha.value||null,notas_internas:f.notas.value.trim()||null};
+  doc.email_cliente=f.email_cliente.value.trim().toLowerCase()||null;doc.avisos_email=!!f.avisos_email.checked;
   const err=msg=>{notice('#saveMsg',msg);$('#saveMsg')?.scrollIntoView({block:'center'})};
+  if(doc.avisos_email&&!doc.email_cliente)return err('Ingresá el correo confirmado por el cliente o desactivá los avisos.');
   if(!/^[0-9]{8,15}$/.test(doc.telefono))return err('Ingresá un teléfono con código de área, de 8 a 15 dígitos.');
   if(doc.nombre.length<2||doc.detalle.length<4)return err('Revisá el nombre y el detalle.');
   if(!original)Object.assign(doc,{codigo:code,origen:f.origen.value});
@@ -656,3 +659,21 @@ window.jabFinance={
 };
 $('#financeManage').onclick=window.jabFinance.dashboard;$('#alertManage').onclick=window.jabFinance.alerts;
 })();
+
+/* JAB · correo corporativo, cola y estado de entrega privados */
+async function correoJAB(){
+ if(demo||!session){openDialog('Correo y notificaciones','<p>Los avisos reales están disponibles solo en el panel privado. En la demo no se envían correos.</p>');return;}
+ const c=cycle;
+ openDialog('Correo y notificaciones','<p id="mailWait" role="status">Consultando la cola privada…</p>');
+ try{
+ const [configured, logs]=await Promise.all([api('rpc/jab_correo_configurado',{method:'POST',body:{}}),api('jab_notificaciones?select=id,evento,remitente,destinatario,asunto,estado,creado,intento,resultado&order=creado.desc&limit=100')]);
+ if(c!==cycle||!$('#mailWait'))return;
+ const state={pendiente:'Pendiente',aceptado:'Aceptado por Mailjet',error:'Error',incierto:'Revisar entrega',vencido:'Vencido/cancelado'};
+ const all=['juan','contacto','3d360','tecnologia360','administracion','renova'];
+ const info= configured===true?'Credenciales instaladas. El estado “Aceptado” indica aceptación por Mailjet, no necesariamente entrega final.':'Mailjet todavía no está conectado. Los avisos se registran pero no se despachan.';
+ openDialog('Correo y notificaciones','<p><strong>'+esc(info)+'</strong></p><p class="small">Los avisos se procesan cada minuto; la agenda y el resumen de caja/inventario se generan diariamente a las 9:00 (Argentina) cuando hay novedades.</p><div class="btnRow"><button class="border" id="mailRefresh">Actualizar</button><button class="primary" id="mailTest" '+(configured===true?'':'disabled')+'>Probar seis remitentes</button></div><div id="mailMsg" class="small" role="status" hidden></div><h3>Remitentes</h3><p class="small">'+all.map(x=>esc(x+'@benasar.com.ar')).join(' · ')+'</p><h3>Últimos avisos</h3>'+((logs||[]).length?logs.map(x=>'<div class="ticket"><strong>'+esc(x.asunto)+'</strong><p>'+esc(x.remitente+'@benasar.com.ar → '+x.destinatario)+'</p><span>'+esc(state[x.estado]||x.estado)+' · '+esc(date(x.creado,true))+'</span>'+(x.resultado?'<small class="small">'+esc(x.resultado)+'</small>':'')+'</div>').join(''):'<p>No hay notificaciones registradas.</p>'));
+ $('#mailRefresh').onclick=correoJAB;
+ $('#mailTest').onclick=async()=>{if(!confirm('¿Encolar seis pruebas internas para tu propia bandeja Gmail? Una tanda por día, sin contactar clientes.'))return;const b=$('#mailTest');b.disabled=true;try{await api('rpc/jab_correo_prueba',{method:'POST',body:{}});notice('#mailMsg','Pruebas registradas (sin duplicar las del mismo día). Actualizá en unos minutos.',true);}catch(e){notice('#mailMsg',explain(e));}finally{b.disabled=false;}};
+ }catch(e){if(c===cycle&&$('#mailWait'))$('#mailWait').textContent=explain(e);}
+}
+if($('#mailManage'))$('#mailManage').onclick=correoJAB;
